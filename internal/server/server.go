@@ -83,6 +83,7 @@ func (s *Server) Routes() http.Handler {
 	r.Route("/api", func(r chi.Router) {
 		r.Get("/dashboard", s.handleDashboard)
 		r.Get("/events", s.handleEvents)
+		r.Get("/namespaces", s.handleNamespaces)
 		r.Get("/clusters", s.handleClusters)
 		r.Post("/clusters", s.handleClusterCreate)
 		r.Post("/clusters/current", s.handleClusterSwitch)
@@ -103,8 +104,10 @@ func (s *Server) Routes() http.Handler {
 		r.Post("/workloads/deployments", s.handleDeploymentCreate)
 		r.Post("/workloads/deployments/{ns}/{name}/scale", s.handleDeploymentScale)
 		r.Post("/workloads/deployments/{ns}/{name}/image", s.handleDeploymentImage)
+		r.Delete("/workloads/deployments/{ns}/{name}", s.handleDeploymentDelete)
 		r.Post("/workloads/deployments/{ns}/{name}/rollback", s.handleDeploymentRollback)
 		r.Post("/workloads/create", s.handleWorkloadCreate)
+		r.Post("/workloads/parse", s.handleWorkloadParse)
 
 		r.Get("/pods", s.handlePods)
 		r.Get("/pods/{ns}/{name}", s.handlePodDetail)
@@ -119,6 +122,8 @@ func (s *Server) Routes() http.Handler {
 		r.Delete("/services/{ns}/{name}", s.handleServiceDelete)
 		r.Get("/services/{ns}/{name}", s.handleServiceDetail)
 		r.Get("/ingresses", s.handleIngresses)
+		r.Get("/ingressclasses", s.handleIngressClasses)
+		r.Post("/ingresses", s.handleIngressCreate)
 		r.Get("/configmaps", s.handleConfigMaps)
 		r.Post("/configmaps", s.handleConfigMapCreate)
 		r.Put("/configmaps/{ns}/{name}", s.handleConfigMapUpdate)

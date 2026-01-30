@@ -20,23 +20,37 @@
         <button class="nav-item" data-view="storage">存储</button>
         <button class="nav-item" data-view="config">ConfigMap/Secret</button>
         <button class="nav-item" data-view="helm">Helm 应用市场</button>
+        <button class="nav-item" data-view="users">用户管理</button>
       </nav>
     </aside>
     <main class="main">
       <header class="topbar">
-        <div class="cluster">单集群模式</div>
+        <div class="cluster" id="cluster-label">单集群模式</div>
+        <div class="search">
+          <input id="global-search" type="search" placeholder="请输入名称关键词" />
+        </div>
         <div class="controls">
           <label class="toggle">
             <input id="toggle-theme" type="checkbox" />
-            <span>暗色模式</span>
+            <span id="theme-label">暗色模式</span>
+          </label>
+          <label class="lang">
+            <span id="lang-label">语言:</span>
+            <select id="lang-select">
+              <option value="zh-CN">中文</option>
+              <option value="en-US">English</option>
+            </select>
           </label>
           <label class="role">
-            角色:
+            <span id="role-label">角色:</span>
             <select id="role-select">
               <option value="readonly" selected>只读</option>
               <option value="admin">管理员</option>
             </select>
           </label>
+          <span class="user-pill" id="user-label"></span>
+          <button class="button ghost" id="change-pass-btn" type="button">修改密码</button>
+          <button class="button ghost" id="logout-btn" type="button">退出登录</button>
         </div>
       </header>
       <section id="content" class="content"></section>

@@ -22,6 +22,12 @@ func Middleware(next http.Handler) http.Handler {
 		user := r.Header.Get("X-User")
 		role := r.Header.Get("X-Role")
 		if user == "" {
+			user = r.URL.Query().Get("user")
+		}
+		if role == "" {
+			role = r.URL.Query().Get("role")
+		}
+		if user == "" {
 			user = "anonymous"
 		}
 		if role == "" {

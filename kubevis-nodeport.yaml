@@ -32,7 +32,7 @@ spec:
               mountPath: /app/helm
       containers:
         - name: kubevis
-          image: registry.cn-hangzhou.aliyuncs.com/jason-base-image/kubevis:202601292246
+          image: registry.cn-hangzhou.aliyuncs.com/jason-base-image/kubevis:202601302215
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080

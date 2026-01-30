@@ -28,6 +28,10 @@ type IngressItem struct {
 	Age       string `json:"age"`
 }
 
+type IngressClassItem struct {
+	Name string `json:"name"`
+}
+
 type ConfigMapItem struct {
 	Namespace string `json:"namespace"`
 	Name      string `json:"name"`
@@ -82,9 +86,36 @@ type ServiceRequest struct {
 }
 
 type ServicePortSpec struct {
+	Name       string `json:"name"`
 	Port       int32  `json:"port"`
 	TargetPort int32  `json:"target_port"`
 	Protocol   string `json:"protocol"`
+	NodePort   int32  `json:"node_port"`
+}
+
+type IngressRequest struct {
+	Namespace    string              `json:"namespace"`
+	Name         string              `json:"name"`
+	IngressClass string              `json:"ingress_class"`
+	Rules        []IngressRuleSpec   `json:"rules"`
+	TLS          []IngressTLSSpec    `json:"tls"`
+}
+
+type IngressRuleSpec struct {
+	Host  string             `json:"host"`
+	Paths []IngressPathSpec  `json:"paths"`
+}
+
+type IngressPathSpec struct {
+	Path     string `json:"path"`
+	PathType string `json:"path_type"`
+	Service  string `json:"service"`
+	Port     int32  `json:"port"`
+}
+
+type IngressTLSSpec struct {
+	Hosts      []string `json:"hosts"`
+	SecretName string   `json:"secret_name"`
 }
 
 func (s *Server) handleServiceCreate(w http.ResponseWriter, r *http.Request) {
@@ -192,12 +223,14 @@ func (s *Server) handleServiceDetail(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	resp := map[string]interface{}{
-		"name":       svc.Name,
-		"namespace":  svc.Namespace,
-		"type":       string(svc.Spec.Type),
-		"cluster_ip": svc.Spec.ClusterIP,
-		"ports":      joinServicePorts(svc.Spec.Ports),
-		"pods":       pods,
+		"name":         svc.Name,
+		"namespace":    svc.Namespace,
+		"type":         string(svc.Spec.Type),
+		"cluster_ip":   svc.Spec.ClusterIP,
+		"ports":        joinServicePorts(svc.Spec.Ports),
+		"ports_detail": buildServicePortDetail(svc.Spec.Ports),
+		"selector":     svc.Spec.Selector,
+		"pods":         pods,
 	}
 	httpx.RespondJSON(w, http.StatusOK, resp)
 }
@@ -226,6 +259,122 @@ func (s *Server) handleIngresses(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httpx.RespondJSON(w, http.StatusOK, map[string]interface{}{"items": items})
+}
+
+func (s *Server) handleIngressClasses(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	classes, err := s.kube().NetworkingV1().IngressClasses().List(ctx, metav1.ListOptions{})
+	if err != nil {
+		httpx.RespondError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	items := make([]IngressClassItem, 0, len(classes.Items))
+	for _, cls := range classes.Items {
+		items = append(items, IngressClassItem{Name: cls.Name})
+	}
+	httpx.RespondJSON(w, http.StatusOK, map[string]interface{}{"items": items})
+}
+
+func normalizeIngressPathType(value string) *netv1.PathType {
+	v := strings.ToLower(strings.TrimSpace(value))
+	switch v {
+	case "exact", "exactmatch", "精确匹配":
+		pt := netv1.PathTypeExact
+		return &pt
+	case "prefix", "前缀匹配", "":
+		fallthrough
+	default:
+		pt := netv1.PathTypePrefix
+		return &pt
+	}
+}
+
+func (s *Server) handleIngressCreate(w http.ResponseWriter, r *http.Request) {
+	if !s.requireAdmin(w, r) {
+		return
+	}
+	ctx := r.Context()
+	var req IngressRequest
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.RespondError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if req.Name == "" {
+		httpx.RespondError(w, http.StatusBadRequest, "name is required")
+		return
+	}
+	if req.Namespace == "" {
+		req.Namespace = "default"
+	}
+	if len(req.Rules) == 0 {
+		httpx.RespondError(w, http.StatusBadRequest, "rules are required")
+		return
+	}
+	rules := make([]netv1.IngressRule, 0, len(req.Rules))
+	for _, rule := range req.Rules {
+		if rule.Host == "" {
+			httpx.RespondError(w, http.StatusBadRequest, "host is required")
+			return
+		}
+		if len(rule.Paths) == 0 {
+			httpx.RespondError(w, http.StatusBadRequest, "paths are required")
+			return
+		}
+		paths := make([]netv1.HTTPIngressPath, 0, len(rule.Paths))
+		for _, p := range rule.Paths {
+			if p.Path == "" || p.Service == "" || p.Port == 0 {
+				httpx.RespondError(w, http.StatusBadRequest, "path, service and port are required")
+				return
+			}
+			paths = append(paths, netv1.HTTPIngressPath{
+				Path:     p.Path,
+				PathType: normalizeIngressPathType(p.PathType),
+				Backend: netv1.IngressBackend{
+					Service: &netv1.IngressServiceBackend{
+						Name: p.Service,
+						Port: netv1.ServiceBackendPort{Number: p.Port},
+					},
+				},
+			})
+		}
+		rules = append(rules, netv1.IngressRule{
+			Host: rule.Host,
+			IngressRuleValue: netv1.IngressRuleValue{
+				HTTP: &netv1.HTTPIngressRuleValue{Paths: paths},
+			},
+		})
+	}
+	tls := make([]netv1.IngressTLS, 0, len(req.TLS))
+	for _, t := range req.TLS {
+		if t.SecretName == "" || len(t.Hosts) == 0 {
+			httpx.RespondError(w, http.StatusBadRequest, "tls hosts and secret are required")
+			return
+		}
+		tls = append(tls, netv1.IngressTLS{
+			Hosts:      t.Hosts,
+			SecretName: t.SecretName,
+		})
+	}
+	ing := &netv1.Ingress{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      req.Name,
+			Namespace: req.Namespace,
+		},
+		Spec: netv1.IngressSpec{
+			IngressClassName: nil,
+			Rules:            rules,
+			TLS:              tls,
+		},
+	}
+	if req.IngressClass != "" {
+		ing.Spec.IngressClassName = &req.IngressClass
+	}
+	if _, err := s.kube().NetworkingV1().Ingresses(req.Namespace).Create(ctx, ing, metav1.CreateOptions{}); err != nil {
+		httpx.RespondError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	s.writeAudit(r, "create_ingress", "ingress/"+req.Namespace+"/"+req.Name, map[string]interface{}{"class": req.IngressClass})
+	httpx.RespondJSON(w, http.StatusCreated, map[string]string{"status": "created"})
 }
 
 func (s *Server) handleConfigMaps(w http.ResponseWriter, r *http.Request) {
@@ -261,6 +410,7 @@ func (s *Server) handleSecrets(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	namespace := sanitizeNamespace(r.URL.Query().Get("namespace"))
 	query := strings.ToLower(r.URL.Query().Get("q"))
+	typeFilter := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("type")))
 	if namespace == "" || namespace == "all" {
 		namespace = ""
 	}
@@ -273,6 +423,15 @@ func (s *Server) handleSecrets(w http.ResponseWriter, r *http.Request) {
 
 	items := make([]SecretItem, 0, len(secrets.Items))
 	for _, sec := range secrets.Items {
+		if typeFilter != "" {
+			desired := typeFilter
+			if desired == "tls" {
+				desired = "kubernetes.io/tls"
+			}
+			if strings.ToLower(string(sec.Type)) != desired {
+				continue
+			}
+		}
 		if query != "" && !strings.Contains(strings.ToLower(sec.Name), query) {
 			continue
 		}
@@ -481,10 +640,15 @@ func (s *Server) handleSecretDetail(w http.ResponseWriter, r *http.Request) {
 		httpx.RespondError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	data := map[string]string{}
+	for k, v := range secret.Data {
+		data[k] = string(v)
+	}
 	httpx.RespondJSON(w, http.StatusOK, map[string]interface{}{
 		"name":      secret.Name,
 		"namespace": secret.Namespace,
 		"type":      string(secret.Type),
+		"data":      data,
 	})
 }
 
@@ -499,10 +663,33 @@ func toServicePorts(ports []ServicePortSpec) []corev1.ServicePort {
 		if p.TargetPort > 0 {
 			target = intstr.FromInt(int(p.TargetPort))
 		}
-		out = append(out, corev1.ServicePort{
+		svcPort := corev1.ServicePort{
+			Name:       p.Name,
 			Port:       p.Port,
 			TargetPort: target,
 			Protocol:   proto,
+		}
+		if p.NodePort > 0 {
+			svcPort.NodePort = p.NodePort
+		}
+		out = append(out, svcPort)
+	}
+	return out
+}
+
+func buildServicePortDetail(ports []corev1.ServicePort) []ServicePortSpec {
+	out := make([]ServicePortSpec, 0, len(ports))
+	for _, p := range ports {
+		target := int32(0)
+		if p.TargetPort.Type == intstr.Int {
+			target = p.TargetPort.IntVal
+		}
+		out = append(out, ServicePortSpec{
+			Name:       p.Name,
+			Port:       p.Port,
+			TargetPort: target,
+			Protocol:   string(p.Protocol),
+			NodePort:   p.NodePort,
 		})
 	}
 	return out
