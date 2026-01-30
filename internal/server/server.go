@@ -1,0 +1,165 @@
+package server
+
+import (
+	"log"
+	"net/http"
+	"sync"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/rest"
+	metrics "k8s.io/metrics/pkg/client/clientset/versioned"
+
+	"kubevis/internal/audit"
+	"kubevis/internal/auth"
+	"kubevis/internal/helm"
+	"kubevis/internal/helmstore"
+)
+
+type Options struct {
+	Addr          string
+	StaticDir     string
+	Clientset     *kubernetes.Clientset
+	MetricsClient *metrics.Clientset
+	RestConfig    *rest.Config
+	Audit         *audit.Logger
+	Helm          *helm.Manager
+	HelmStore     *helmstore.Store
+	ClustersFile  string
+	HelmRepoFile  string
+	HelmCache     string
+	HelmChartsDir string
+}
+
+type Server struct {
+	addr           string
+	staticDir      string
+	audit          *audit.Logger
+	helmStore      *helmstore.Store
+	clusterStore   *clusterStore
+	clusterMu      sync.RWMutex
+	clusters       map[string]*clusterClients
+	currentCluster string
+	helmRepoFile   string
+	helmCache      string
+	helmChartsDir  string
+}
+
+func New(opts Options) *Server {
+	defaultCluster := &clusterClients{
+		name:      "default",
+		clientset: opts.Clientset,
+		metrics:   opts.MetricsClient,
+		rest:      opts.RestConfig,
+		helm:      opts.Helm,
+	}
+	clusters := map[string]*clusterClients{
+		"default": defaultCluster,
+	}
+	return &Server{
+		addr:           opts.Addr,
+		staticDir:      opts.StaticDir,
+		audit:          opts.Audit,
+		helmStore:      opts.HelmStore,
+		clusterStore:   newClusterStore(opts.ClustersFile),
+		clusters:       clusters,
+		currentCluster: "default",
+		helmRepoFile:   opts.HelmRepoFile,
+		helmCache:      opts.HelmCache,
+		helmChartsDir:  opts.HelmChartsDir,
+	}
+}
+
+func (s *Server) Routes() http.Handler {
+	r := chi.NewRouter()
+	r.Use(middleware.RealIP)
+	r.Use(middleware.RequestID)
+	r.Use(middleware.Recoverer)
+	r.Use(middleware.Logger)
+	r.Use(auth.Middleware)
+
+	r.Get("/api/health", s.handleHealth)
+	r.Route("/api", func(r chi.Router) {
+		r.Get("/dashboard", s.handleDashboard)
+		r.Get("/events", s.handleEvents)
+		r.Get("/clusters", s.handleClusters)
+		r.Post("/clusters", s.handleClusterCreate)
+		r.Post("/clusters/current", s.handleClusterSwitch)
+		r.Get("/clusters/current", s.handleClusterCurrent)
+		r.Delete("/clusters/{name}", s.handleClusterDelete)
+
+		r.Get("/nodes", s.handleNodes)
+		r.Post("/nodes", s.handleNodeCreate)
+		r.Get("/nodes/{name}", s.handleNodeDetail)
+		r.Post("/nodes/{name}/cordon", s.handleNodeCordon)
+		r.Post("/nodes/{name}/uncordon", s.handleNodeUncordon)
+		r.Post("/nodes/{name}/drain", s.handleNodeDrain)
+		r.Patch("/nodes/{name}/labels", s.handleNodeLabels)
+		r.Patch("/nodes/{name}/taints", s.handleNodeTaints)
+		r.Delete("/nodes/{name}", s.handleNodeDelete)
+
+		r.Get("/workloads/deployments", s.handleDeployments)
+		r.Post("/workloads/deployments", s.handleDeploymentCreate)
+		r.Post("/workloads/deployments/{ns}/{name}/scale", s.handleDeploymentScale)
+		r.Post("/workloads/deployments/{ns}/{name}/image", s.handleDeploymentImage)
+		r.Post("/workloads/deployments/{ns}/{name}/rollback", s.handleDeploymentRollback)
+		r.Post("/workloads/create", s.handleWorkloadCreate)
+
+		r.Get("/pods", s.handlePods)
+		r.Get("/pods/{ns}/{name}", s.handlePodDetail)
+		r.Get("/pods/{ns}/{name}/logs", s.handlePodLogs)
+		r.Method(http.MethodGet, "/pods/{ns}/{name}/exec", http.HandlerFunc(s.handlePodExec))
+		r.Post("/pods/{ns}/{name}/exec", s.handlePodExec)
+		r.Post("/pods/{ns}/{name}/restart", s.handlePodRestart)
+
+		r.Get("/services", s.handleServices)
+		r.Post("/services", s.handleServiceCreate)
+		r.Put("/services/{ns}/{name}", s.handleServiceUpdate)
+		r.Delete("/services/{ns}/{name}", s.handleServiceDelete)
+		r.Get("/services/{ns}/{name}", s.handleServiceDetail)
+		r.Get("/ingresses", s.handleIngresses)
+		r.Get("/configmaps", s.handleConfigMaps)
+		r.Post("/configmaps", s.handleConfigMapCreate)
+		r.Put("/configmaps/{ns}/{name}", s.handleConfigMapUpdate)
+		r.Delete("/configmaps/{ns}/{name}", s.handleConfigMapDelete)
+		r.Get("/configmaps/{ns}/{name}", s.handleConfigMapDetail)
+		r.Get("/secrets", s.handleSecrets)
+		r.Post("/secrets", s.handleSecretCreate)
+		r.Put("/secrets/{ns}/{name}", s.handleSecretUpdate)
+		r.Delete("/secrets/{ns}/{name}", s.handleSecretDelete)
+		r.Get("/secrets/{ns}/{name}", s.handleSecretDetail)
+		r.Get("/pvcs", s.handlePVCs)
+		r.Post("/pvcs", s.handlePVCCreate)
+		r.Put("/pvcs/{ns}/{name}", s.handlePVCUpdate)
+		r.Delete("/pvcs/{ns}/{name}", s.handlePVCDelete)
+		r.Get("/pvcs/{ns}/{name}", s.handlePVCDetail)
+
+		r.Get("/helm/repos", s.handleHelmRepos)
+		r.Post("/helm/repos", s.handleHelmReposAdd)
+		r.Get("/helm/charts", s.handleHelmCharts)
+		r.Post("/helm/charts/upload", s.handleHelmChartUpload)
+		r.Get("/helm/charts/local", s.handleHelmLocalCharts)
+		r.Get("/helm/charts/local/{name}/{version}/files", s.handleHelmLocalFiles)
+		r.Get("/helm/charts/local/{name}/{version}/file", s.handleHelmLocalFileGet)
+		r.Put("/helm/charts/local/{name}/{version}/file", s.handleHelmLocalFilePut)
+		r.Post("/helm/charts/local/{name}/{version}/save", s.handleHelmLocalSave)
+		r.Delete("/helm/charts/local/{name}/{version}", s.handleHelmLocalDelete)
+		r.Get("/helm/releases", s.handleHelmReleases)
+		r.Post("/helm/install", s.handleHelmInstall)
+		r.Post("/helm/upgrade", s.handleHelmUpgrade)
+		r.Post("/helm/rollback", s.handleHelmRollback)
+		r.Post("/helm/uninstall", s.handleHelmUninstall)
+
+		r.Get("/metrics/workloads", s.handleWorkloadMetrics)
+		r.Get("/metrics/pods/{ns}/{name}", s.handlePodMetrics)
+	})
+
+	if s.staticDir != "" {
+		fs := http.FileServer(http.Dir(s.staticDir))
+		r.Handle("/*", fs)
+		log.Printf("serving static files from %s", s.staticDir)
+	}
+
+	return r
+}

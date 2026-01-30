@@ -1,0 +1,216 @@
+# Namespace: 部署到独立命名空间，便于权限隔离与管理
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kubevis
+---
+# ServiceAccount: Pod 使用的服务账号
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: kubevis
+  namespace: kubevis
+---
+# Secret: kubeconfig（可选，集群外访问方式）
+# kubectl -n kubevis create secret generic kubevis-kubeconfig --from-file=config=/path/to/kubeconfig
+# apiVersion: v1
+# kind: Secret
+# metadata:
+#   name: kubevis-kubeconfig
+#   namespace: kubevis
+# type: Opaque
+# data:
+#   config: <base64-kubeconfig>
+---
+# PersistentVolumeClaim: 审计日志持久化存储（需集群有默认 StorageClass）
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: kubevis-logs
+  namespace: kubevis
+spec:
+  # storageClassName: 使用默认 StorageClass，可按需指定
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      # 存储容量
+      storage: 1Gi
+---
+# PersistentVolumeClaim: Helm 仓库与缓存持久化
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: kubevis-helm
+  namespace: kubevis
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 2Gi
+---
+# ClusterRole: 授权访问集群资源（节点/Pod/工作负载/事件等）
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kubevis
+rules:
+  - apiGroups: [""]
+    # 核心资源：pods、services、configmaps、secrets、events、nodes、namespaces
+    resources: ["pods", "pods/log", "pods/exec", "services", "configmaps", "secrets", "events", "nodes", "namespaces"]
+    # 允许的动作：查看/监听/创建/更新/删除
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["apps"]
+    # 工作负载资源：deployments/statefulsets/daemonsets/replicasets
+    resources: ["deployments", "statefulsets", "daemonsets", "replicasets"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["networking.k8s.io"]
+    # Ingress 资源
+    resources: ["ingresses"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  - apiGroups: ["policy"]
+    # 驱逐（Drain）时使用的 Eviction 资源
+    resources: ["evictions"]
+    verbs: ["create"]
+  - apiGroups: ["metrics.k8s.io"]
+    # 监控指标（Metrics Server）
+    resources: ["pods", "nodes"]
+    verbs: ["get", "list", "watch"]
+---
+# ClusterRoleBinding: 绑定 ServiceAccount 与 ClusterRole
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kubevis
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: kubevis
+subjects:
+  - kind: ServiceAccount
+    name: kubevis
+    namespace: kubevis
+---
+# Deployment: 主服务部署
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kubevis
+  namespace: kubevis
+spec:
+  # replicas: 副本数
+  replicas: 1
+  selector:
+    matchLabels:
+      app: kubevis
+  template:
+    metadata:
+      labels:
+        app: kubevis
+    spec:
+      # serviceAccountName: Pod 使用的 ServiceAccount
+      serviceAccountName: kubevis
+      containers:
+        - name: kubevis
+          # image: 镜像地址（需要替换为你的镜像仓库）
+          image: kubevis:latest
+          # imagePullPolicy: 拉取策略（本地镜像用 IfNotPresent）
+          imagePullPolicy: IfNotPresent
+          ports:
+            # containerPort: 应用监听端口
+            - containerPort: 8080
+          env:
+            # KUBEVIS_IN_CLUSTER: 是否使用集群内配置（true/false）
+            - name: KUBEVIS_IN_CLUSTER
+              value: "true"
+            # KUBEVIS_KUBECONFIG: 外部 kubeconfig 路径（可选，集群内一般不需要）
+            # 如启用 kubeconfig Secret，请把 KUBEVIS_IN_CLUSTER 改为 "false"
+            # - name: KUBEVIS_KUBECONFIG
+            #   value: "/var/run/kubevis/kubeconfig"
+            # KUBEVIS_STATIC_DIR: 前端静态文件目录
+            - name: KUBEVIS_STATIC_DIR
+              value: "/app/web"
+            # KUBEVIS_AUDIT_LOG: 审计日志路径
+            - name: KUBEVIS_AUDIT_LOG
+              value: "/var/log/kubevis/audit.jsonl"
+            # KUBEVIS_HELM_REPO_FILE: Helm 仓库配置文件路径
+            - name: KUBEVIS_HELM_REPO_FILE
+              value: "/var/lib/kubevis/helm/repositories.yaml"
+            # KUBEVIS_HELM_CACHE: Helm 缓存目录
+            - name: KUBEVIS_HELM_CACHE
+              value: "/var/lib/kubevis/helm/cache"
+            # KUBEVIS_HELM_CHARTS_DIR: 本地 Chart 存储目录（上传/编辑用）
+            - name: KUBEVIS_HELM_CHARTS_DIR
+              value: "/var/lib/kubevis/charts"
+            # KUBEVIS_CLUSTERS_FILE: 集群列表存储路径（用于“集群”模块）
+            - name: KUBEVIS_CLUSTERS_FILE
+              value: "/var/lib/kubevis/clusters.json"
+          volumeMounts:
+            # kubevis-logs: 审计日志挂载点
+            - name: kubevis-logs
+              mountPath: /var/log/kubevis
+            # kubevis-helm: Helm 数据挂载点
+            - name: kubevis-helm
+              mountPath: /var/lib/kubevis
+            # kubevis-kubeconfig: 挂载 kubeconfig（可选）
+            # - name: kubevis-kubeconfig
+            #   mountPath: /var/run/kubevis
+            #   readOnly: true
+      volumes:
+        # kubevis-logs: 审计日志持久化卷
+        - name: kubevis-logs
+          persistentVolumeClaim:
+            claimName: kubevis-logs
+        # kubevis-helm: Helm 数据持久化卷
+        - name: kubevis-helm
+          persistentVolumeClaim:
+            claimName: kubevis-helm
+        # kubevis-kubeconfig: kubeconfig Secret 卷（可选）
+        # - name: kubevis-kubeconfig
+        #   secret:
+        #     secretName: kubevis-kubeconfig
+---
+# Service: 对外暴露 HTTP 服务
+apiVersion: v1
+kind: Service
+metadata:
+  name: kubevis
+  namespace: kubevis
+spec:
+  selector:
+    app: kubevis
+  ports:
+    # port: Service 对外端口；targetPort: 容器端口
+    - name: http
+      port: 80
+      targetPort: 8080
+  # type: Service 类型（ClusterIP/NodePort/LoadBalancer）
+  type: ClusterIP
+---
+# Ingress: 对外暴露访问入口（需安装 Ingress Controller）
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: kubevis
+  namespace: kubevis
+  annotations:
+    # 如需 HTTPS/重写等可在此添加注解
+    # nginx.ingress.kubernetes.io/rewrite-target: /
+spec:
+  # ingressClassName: 对应 Ingress Controller（如 nginx）
+  ingressClassName: nginx
+  rules:
+    - host: kubevis.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: kubevis
+                port:
+                  number: 80
+  # tls: 若启用 HTTPS，可配置证书 Secret
+  # tls:
+  #   - hosts:
+  #       - kubevis.example.com
+  #     secretName: kubevis-tls
