@@ -140,6 +140,7 @@ func (s *Server) Routes() http.Handler {
 		r.Delete("/services/{ns}/{name}", s.handleServiceDelete)
 		r.Get("/services/{ns}/{name}", s.handleServiceDetail)
 		r.Get("/ingresses", s.handleIngresses)
+		r.Get("/ingresses/{ns}/{name}", s.handleIngressDetail)
 		r.Get("/ingressclasses", s.handleIngressClasses)
 		r.Post("/ingresses", s.handleIngressCreate)
 		r.Get("/configmaps", s.handleConfigMaps)
@@ -157,12 +158,17 @@ func (s *Server) Routes() http.Handler {
 		r.Put("/pvcs/{ns}/{name}", s.handlePVCUpdate)
 		r.Delete("/pvcs/{ns}/{name}", s.handlePVCDelete)
 		r.Get("/pvcs/{ns}/{name}", s.handlePVCDetail)
+		r.Get("/pvs", s.handlePVs)
+		r.Post("/pvs", s.handlePVCreate)
+		r.Delete("/pvs/{name}", s.handlePVDelete)
+		r.Get("/pvs/{name}", s.handlePVDetail)
 
 		r.Get("/helm/repos", s.handleHelmRepos)
 		r.Post("/helm/repos", s.handleHelmReposAdd)
 		r.Get("/helm/charts", s.handleHelmCharts)
 		r.Post("/helm/charts/upload", s.handleHelmChartUpload)
 		r.Get("/helm/charts/local", s.handleHelmLocalCharts)
+		r.Delete("/helm/charts/local/{name}", s.handleHelmLocalChartDelete)
 		r.Get("/helm/charts/local/{name}/{version}/files", s.handleHelmLocalFiles)
 		r.Get("/helm/charts/local/{name}/{version}/file", s.handleHelmLocalFileGet)
 		r.Put("/helm/charts/local/{name}/{version}/file", s.handleHelmLocalFilePut)
@@ -170,6 +176,7 @@ func (s *Server) Routes() http.Handler {
 		r.Delete("/helm/charts/local/{name}/{version}", s.handleHelmLocalDelete)
 		r.Get("/helm/releases", s.handleHelmReleases)
 		r.Post("/helm/install", s.handleHelmInstall)
+		r.Post("/helm/install/local", s.handleHelmLocalInstall)
 		r.Post("/helm/upgrade", s.handleHelmUpgrade)
 		r.Post("/helm/rollback", s.handleHelmRollback)
 		r.Post("/helm/uninstall", s.handleHelmUninstall)
@@ -205,6 +212,11 @@ func (s *Server) Routes() http.Handler {
 		r.Get("/monitoring/grafana/dashboards/{uid}", s.handleMonitoringGrafanaDashboard)
 		r.Get("/monitoring/grafana/proxy/{path:.*}", s.handleMonitoringGrafanaProxy)
 	})
+
+	if info, err := os.Stat("./picture"); err == nil && info.IsDir() {
+		r.Handle("/picture/*", http.StripPrefix("/picture/", http.FileServer(http.Dir("./picture"))))
+		log.Printf("serving picture files from %s", "./picture")
+	}
 
 	if s.staticDir != "" {
 		if info, err := os.Stat(s.staticDir); err == nil && info.IsDir() {

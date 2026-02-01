@@ -113,6 +113,7 @@ type IngressPathSpec struct {
 	PathType string `json:"path_type"`
 	Service  string `json:"service"`
 	Port     int32  `json:"port"`
+	PortName string `json:"port_name,omitempty"`
 }
 
 type IngressTLSSpec struct {
@@ -243,6 +244,9 @@ func (s *Server) handleIngresses(w http.ResponseWriter, r *http.Request) {
 	if namespace == "" {
 		namespace = "default"
 	}
+	if namespace == "all" {
+		namespace = metav1.NamespaceAll
+	}
 
 	ingresses, err := s.kube().NetworkingV1().Ingresses(namespace).List(ctx, metav1.ListOptions{})
 	if err != nil {
@@ -261,6 +265,71 @@ func (s *Server) handleIngresses(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httpx.RespondJSON(w, http.StatusOK, map[string]interface{}{"items": items})
+}
+
+func (s *Server) handleIngressDetail(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	namespace := chiParam(r, "ns")
+	name := chiParam(r, "name")
+	if namespace == "" {
+		namespace = "default"
+	}
+	ing, err := s.kube().NetworkingV1().Ingresses(namespace).Get(ctx, name, metav1.GetOptions{})
+	if err != nil {
+		httpx.RespondError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	rules := make([]IngressRuleSpec, 0, len(ing.Spec.Rules))
+	for _, rule := range ing.Spec.Rules {
+		spec := IngressRuleSpec{Host: rule.Host}
+		if rule.HTTP != nil {
+			paths := make([]IngressPathSpec, 0, len(rule.HTTP.Paths))
+			for _, path := range rule.HTTP.Paths {
+				service := ""
+				port := int32(0)
+				portName := ""
+				if path.Backend.Service != nil {
+					service = path.Backend.Service.Name
+					port = path.Backend.Service.Port.Number
+					portName = path.Backend.Service.Port.Name
+				} else if path.Backend.Resource != nil {
+					service = fmt.Sprintf("%s/%s", path.Backend.Resource.Kind, path.Backend.Resource.Name)
+				}
+				pathType := ""
+				if path.PathType != nil {
+					pathType = string(*path.PathType)
+				}
+				paths = append(paths, IngressPathSpec{
+					Path:     path.Path,
+					PathType: pathType,
+					Service:  service,
+					Port:     port,
+					PortName: portName,
+				})
+			}
+			spec.Paths = paths
+		}
+		rules = append(rules, spec)
+	}
+	tls := make([]IngressTLSSpec, 0, len(ing.Spec.TLS))
+	for _, item := range ing.Spec.TLS {
+		tls = append(tls, IngressTLSSpec{
+			Hosts:      item.Hosts,
+			SecretName: item.SecretName,
+		})
+	}
+	className := ""
+	if ing.Spec.IngressClassName != nil {
+		className = *ing.Spec.IngressClassName
+	}
+	httpx.RespondJSON(w, http.StatusOK, map[string]interface{}{
+		"namespace": ing.Namespace,
+		"name":      ing.Name,
+		"class":     className,
+		"rules":     rules,
+		"tls":       tls,
+		"age":       durationSince(ing.CreationTimestamp.Time),
+	})
 }
 
 func (s *Server) handleIngressClasses(w http.ResponseWriter, r *http.Request) {

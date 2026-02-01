@@ -200,6 +200,13 @@ func (s *Store) DeleteVersion(name, version string) error {
 	return os.RemoveAll(s.chartPath(name, version))
 }
 
+func (s *Store) DeleteChart(name string) error {
+	if name == "" {
+		return errors.New("name required")
+	}
+	return os.RemoveAll(filepath.Join(s.root, name))
+}
+
 func (s *Store) listVersions(name string) ([]string, error) {
 	path := filepath.Join(s.root, name)
 	entries, err := os.ReadDir(path)

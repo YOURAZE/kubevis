@@ -15,13 +15,13 @@ metadata:
   name: kubevis
 rules:
   - apiGroups: [""]
-    resources: ["pods","pods/log","pods/exec","services","configmaps","secrets","events","nodes","namespaces"]
+    resources: ["pods","pods/log","pods/exec","services","configmaps","secrets","events","nodes","namespaces","persistentvolumeclaims","persistentvolumes","serviceaccounts"]
     verbs: ["get","list","watch","create","update","patch","delete"]
   - apiGroups: ["apps"]
     resources: ["deployments","statefulsets","daemonsets","replicasets"]
     verbs: ["get","list","watch","create","update","patch","delete"]
   - apiGroups: ["networking.k8s.io"]
-    resources: ["ingresses"]
+    resources: ["ingresses","ingressclasses"]
     verbs: ["get","list","watch","create","update","patch","delete"]
   - apiGroups: ["policy"]
     resources: ["evictions"]
@@ -71,6 +71,9 @@ data:
 
         location /api/ {
             proxy_pass http://kubevis-backend:8080/api/;
+            proxy_http_version 1.1;
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection "upgrade";
             proxy_set_header Host $host;
             proxy_set_header X-Real-IP $remote_addr;
             proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
@@ -100,7 +103,7 @@ spec:
       serviceAccountName: kubevis
       containers:
         - name: kubevis-backend
-          image: registry.cn-hangzhou.aliyuncs.com/jason-base-image/kubevis-backend:20260131
+          image: registry.cn-hangzhou.aliyuncs.com/jason-base-image/kubevis-backend:202602011500
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080
@@ -152,7 +155,7 @@ spec:
     spec:
       containers:
         - name: kubevis-frontend
-          image: registry.cn-hangzhou.aliyuncs.com/jason-base-image/kubevis-frontend:20260131
+          image: registry.cn-hangzhou.aliyuncs.com/jason-base-image/kubevis-frontend:202602012032
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 80

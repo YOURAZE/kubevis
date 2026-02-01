@@ -320,6 +320,12 @@ func (s *Server) handleMonitoringAlerts(w http.ResponseWriter, r *http.Request) 
 		name := alert.Labels["alertname"]
 		severity := alert.Labels["severity"]
 		status := strings.ToLower(alert.Status.State)
+		switch status {
+		case "active":
+			status = "firing"
+		case "suppressed":
+			status = "silenced"
+		}
 		prevState := stateMap[alert.Fingerprint]
 		triggerCount := prevState.TriggerCount
 		lastStartsAtChanged := false

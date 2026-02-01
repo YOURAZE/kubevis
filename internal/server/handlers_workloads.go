@@ -100,6 +100,9 @@ func (s *Server) handleDeployments(w http.ResponseWriter, r *http.Request) {
 	if namespace == "" {
 		namespace = "default"
 	}
+	if namespace == "all" {
+		namespace = v1.NamespaceAll
+	}
 
 	deployments, err := s.kube().AppsV1().Deployments(namespace).List(ctx, v1.ListOptions{})
 	if err != nil {

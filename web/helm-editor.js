@@ -281,8 +281,20 @@ async function loadEditor(name, version) {
   const fileNameEl = document.getElementById('helm-file-name');
   const contentEl = document.getElementById('local-file-content');
   const highlightEl = document.getElementById('helm-code-highlight');
+  const highlightConfig = { maxChars: 40000, maxLines: 1200, delay: 120 };
+  let highlightTimer = null;
   const updateHighlight = () => {
-    highlightEl.innerHTML = `${highlightYAML(contentEl.value)}\n`;
+    const text = contentEl.value || '';
+    const lineCount = text.split('\n').length;
+    if (text.length > highlightConfig.maxChars || lineCount > highlightConfig.maxLines) {
+      highlightEl.textContent = text;
+      return;
+    }
+    highlightEl.innerHTML = `${highlightYAML(text)}\n`;
+  };
+  const scheduleHighlight = () => {
+    if (highlightTimer) clearTimeout(highlightTimer);
+    highlightTimer = setTimeout(updateHighlight, highlightConfig.delay);
   };
 
   const openFile = async (filePath) => {
@@ -315,7 +327,7 @@ async function loadEditor(name, version) {
     await openFile(editorState.filePath);
   });
 
-  contentEl.addEventListener('input', updateHighlight);
+  contentEl.addEventListener('input', scheduleHighlight);
   contentEl.addEventListener('scroll', () => {
     highlightEl.scrollTop = contentEl.scrollTop;
     highlightEl.scrollLeft = contentEl.scrollLeft;

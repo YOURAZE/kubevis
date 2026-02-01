@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 
+	"kubevis/internal/helm"
 	"kubevis/internal/helmstore"
 	"kubevis/internal/httpx"
 )
@@ -19,6 +20,15 @@ type fileUpdateRequest struct {
 
 type saveVersionRequest struct {
 	NewVersion string `json:"new_version"`
+}
+
+type localInstallRequest struct {
+	Namespace   string `json:"namespace"`
+	ReleaseName string `json:"release_name"`
+	Name        string `json:"name"`
+	Version     string `json:"version"`
+	ValuesYAML  string `json:"values_yaml"`
+	Wait        bool   `json:"wait"`
 }
 
 func (s *Server) handleHelmChartUpload(w http.ResponseWriter, r *http.Request) {
@@ -176,4 +186,64 @@ func (s *Server) handleHelmLocalDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	s.writeAudit(r, "helm_chart_delete", "helm/chart", map[string]interface{}{"name": name, "version": version})
 	httpx.RespondJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+}
+
+func (s *Server) handleHelmLocalChartDelete(w http.ResponseWriter, r *http.Request) {
+	if !s.requireAdmin(w, r) {
+		return
+	}
+	if s.helmStore == nil {
+		httpx.RespondError(w, http.StatusServiceUnavailable, "helm chart store not initialized")
+		return
+	}
+	name := chiParam(r, "name")
+	if err := s.helmStore.DeleteChart(name); err != nil {
+		httpx.RespondError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	s.writeAudit(r, "helm_chart_delete_all", "helm/chart", map[string]interface{}{"name": name})
+	httpx.RespondJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+}
+
+func (s *Server) handleHelmLocalInstall(w http.ResponseWriter, r *http.Request) {
+	if !s.requireAdmin(w, r) {
+		return
+	}
+	if s.helmStore == nil || s.helmManager() == nil {
+		httpx.RespondError(w, http.StatusServiceUnavailable, "helm not initialized")
+		return
+	}
+	var req localInstallRequest
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.RespondError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if req.ReleaseName == "" || req.Name == "" || req.Version == "" {
+		httpx.RespondError(w, http.StatusBadRequest, "release_name, name and version are required")
+		return
+	}
+	if req.Namespace == "" {
+		req.Namespace = "default"
+	}
+	chartPath, err := s.helmStore.ResolveLocalChart(req.Name, req.Version)
+	if err != nil {
+		httpx.RespondError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := s.helmManager().Install(helm.InstallRequest{
+		Namespace:   req.Namespace,
+		ReleaseName: req.ReleaseName,
+		Chart:       chartPath,
+		ValuesYAML:  req.ValuesYAML,
+		Wait:        req.Wait,
+	}); err != nil {
+		httpx.RespondError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	s.writeAudit(r, "helm_install_local", "helm/release", map[string]interface{}{
+		"release": req.ReleaseName,
+		"chart":   req.Name,
+		"version": req.Version,
+	})
+	httpx.RespondJSON(w, http.StatusOK, map[string]string{"status": "installed"})
 }

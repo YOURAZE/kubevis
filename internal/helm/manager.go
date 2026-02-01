@@ -117,6 +117,16 @@ func NewManager(restConfig *rest.Config, repoFile, cacheDir, chartsDir string) (
 	if err := os.MkdirAll(chartsDir, 0o700); err != nil {
 		return nil, err
 	}
+	if _, err := os.Stat(repoFile); err != nil {
+		if os.IsNotExist(err) {
+			repoCfg := repo.NewFile()
+			if err := repoCfg.WriteFile(repoFile, 0o600); err != nil {
+				return nil, err
+			}
+		} else {
+			return nil, err
+		}
+	}
 
 	cfg := new(action.Configuration)
 	getter := &staticRESTClientGetter{config: restConfig, namespace: "default"}

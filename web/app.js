@@ -7,6 +7,21 @@ let modalCleanup = null;
 
 const AUTH_KEY = 'kubevis-auth';
 const USERS_KEY = 'kubevis-users';
+const CUSTOM_PANEL_KEY = 'kubevis-monitoring-panels';
+const ICONS = {
+  dashboard: '/picture/仪表盘.jpg',
+  clusters: '/picture/cluster.jpg',
+  nodes: '/picture/node-master.jpg',
+  workloads: '/picture/kubernetes.png',
+  pods: '/picture/pod.jpg',
+  services: '/picture/servcie-ingress.jpg',
+  ingress: '/picture/servcie-ingress.jpg',
+  storage: '/picture/storageclass.jpg',
+  config: '/picture/configmap-secret.jpg',
+  monitoring: '/picture/prometheus.png',
+  helm: '/picture/helm.jpg',
+  users: '/picture/user.jpg'
+};
 const authState = {
   user: 'demo',
   role: 'readonly',
@@ -28,6 +43,7 @@ const state = {
     configmaps: '',
     secrets: ''
   },
+  pagination: {},
   helmLocal: {
     name: '',
     version: '',
@@ -51,6 +67,8 @@ const state = {
     grafanaRange: '1h',
     grafanaRefresh: '30s',
     grafanaProxy: false,
+    grafanaPath: '',
+    grafanaScroll: false,
     grafanaVars: {
       namespace: '',
       service: '',
@@ -72,7 +90,8 @@ const state = {
       namespace: '',
       service: '',
       query: ''
-    }
+    },
+    customPanels: []
   },
   version: ''
 };
@@ -106,14 +125,25 @@ const I18N = {
     '监控概览': 'Monitoring Overview',
     '服务器监控': 'Node Monitoring',
     '服务监控': 'Service Monitoring',
+    '自定义面板': 'Custom Panels',
     '监控指标': 'Monitoring Metrics',
     '监控指标加载失败': 'Monitoring metrics load failed',
+    '新增面板': 'Add Panel',
+    '编辑面板': 'Edit Panel',
+    '面板名称': 'Panel Name',
+    '查询语句': 'Query',
+    '暂无面板': 'No panels yet',
+    '使用率': 'Usage',
+    '时间': 'Time',
     '时间范围': 'Time Range',
     '刷新频率': 'Refresh Interval',
     'Grafana 变量': 'Grafana Variables',
     '代理模式': 'Proxy Mode',
     '使用代理': 'Use Proxy',
     '打开 Grafana': 'Open Grafana',
+    '填写集群名称，便于识别与切换': 'Name the cluster for easy identification and switching',
+    '填写 kubeconfig 路径或挂载后的文件路径': 'Provide the kubeconfig path or mounted file path',
+    '可选指定 Context，留空则使用默认': 'Optional: specify context, leave empty for default',
     '服务': 'Service',
     'Pod': 'Pod',
     '应用': 'Apply',
@@ -155,6 +185,7 @@ const I18N = {
     '5xx 错误率趋势': '5xx Error Trend',
     'P95 延迟趋势': 'P95 Latency Trend',
     'QPS 趋势': 'QPS Trend',
+    '趋势': 'Trend',
     '导出映射 CSV': 'Export Mapping CSV',
     '导出映射 JSON': 'Export Mapping JSON',
     '导出 Alertmanager 配置': 'Export Alertmanager Config',
@@ -700,7 +731,8 @@ function applyStaticI18n() {
   };
   Object.entries(navLabels).forEach(([view, label]) => {
     const node = document.querySelector(`.nav-item[data-view="${view}"]`);
-    if (node) node.textContent = t(label);
+    const labelNode = node ? node.querySelector('.nav-label') : null;
+    if (labelNode) labelNode.textContent = t(label);
   });
   const clusterLabel = document.getElementById('cluster-label');
   if (clusterLabel) clusterLabel.textContent = t('单集群模式');
@@ -753,7 +785,7 @@ const ROUTE_MAP = {
   users: '/users'
 };
 
-const MONITORING_TABS = new Set(['overview', 'nodes', 'services', 'rules', 'alerts', 'channels', 'grafana', 'sources']);
+const MONITORING_TABS = new Set(['overview', 'nodes', 'services', 'custom', 'rules', 'alerts', 'channels', 'grafana', 'sources']);
 
 function normalizePath(path) {
   if (!path || path === '/') return '/';
@@ -826,6 +858,21 @@ function loadUsers() {
 
 function saveUsers(data) {
   localStorage.setItem(USERS_KEY, JSON.stringify(data));
+}
+
+function loadCustomPanels() {
+  try {
+    const raw = localStorage.getItem(CUSTOM_PANEL_KEY);
+    if (!raw) return [];
+    const panels = JSON.parse(raw);
+    return Array.isArray(panels) ? panels : [];
+  } catch (err) {
+    return [];
+  }
+}
+
+function saveCustomPanels(panels) {
+  localStorage.setItem(CUSTOM_PANEL_KEY, JSON.stringify(panels || []));
 }
 
 function loadAuthState() {
@@ -968,7 +1015,12 @@ function request(path, options = {}) {
   if (options.body instanceof FormData) {
     delete headers['Content-Type'];
   }
-  return fetch(`${API_BASE}${path}`, { ...options, headers });
+  const method = (options.method || 'GET').toUpperCase();
+  const fetchOptions = { ...options, headers };
+  if (!Object.prototype.hasOwnProperty.call(options, 'cache') && method === 'GET') {
+    fetchOptions.cache = 'no-store';
+  }
+  return fetch(`${API_BASE}${path}`, fetchOptions);
 }
 
 async function fetchJSON(path) {
@@ -1012,6 +1064,85 @@ function renderTableWithIcons(headers, rows) {
   return renderTable(headers, rows, { className: 'table table-with-icons' });
 }
 
+function getPaginationState(key, pageSize = 20) {
+  if (!state.pagination) state.pagination = {};
+  if (!state.pagination[key]) {
+    state.pagination[key] = { page: 1, pageSize };
+  }
+  if (pageSize && state.pagination[key].pageSize !== pageSize) {
+    state.pagination[key].pageSize = pageSize;
+  }
+  return state.pagination[key];
+}
+
+function paginateRows(rows, key, pageSize = 20) {
+  const pager = getPaginationState(key, pageSize);
+  const total = rows.length;
+  const pages = Math.max(1, Math.ceil(total / pager.pageSize));
+  if (pager.page > pages) pager.page = pages;
+  if (pager.page < 1) pager.page = 1;
+  const start = (pager.page - 1) * pager.pageSize;
+  const pageRows = rows.slice(start, start + pager.pageSize);
+  return {
+    pageRows,
+    page: pager.page,
+    pages,
+    total,
+    pageSize: pager.pageSize
+  };
+}
+
+function renderPagination(key, page, pages, total) {
+  if (pages <= 1) return '';
+  const buttons = [];
+  const start = Math.max(1, page - 2);
+  const end = Math.min(pages, page + 2);
+  if (start > 1) {
+    buttons.push(`<button class="pager-btn" type="button" data-page="1">1</button>`);
+    if (start > 2) buttons.push(`<span class="pager-ellipsis">…</span>`);
+  }
+  for (let i = start; i <= end; i += 1) {
+    const cls = i === page ? 'pager-btn active' : 'pager-btn';
+    buttons.push(`<button class="${cls}" type="button" data-page="${i}">${i}</button>`);
+  }
+  if (end < pages) {
+    if (end < pages - 1) buttons.push(`<span class="pager-ellipsis">…</span>`);
+    buttons.push(`<button class="pager-btn" type="button" data-page="${pages}">${pages}</button>`);
+  }
+  const prevDisabled = page <= 1 ? 'disabled' : '';
+  const nextDisabled = page >= pages ? 'disabled' : '';
+  return `
+    <div class="pager" data-key="${key}">
+      <div class="pager-info">${page}/${pages} · ${total}</div>
+      <div class="pager-buttons">
+        <button class="pager-btn" type="button" data-page="${page - 1}" ${prevDisabled}>${t('上一页')}</button>
+        ${buttons.join('')}
+        <button class="pager-btn" type="button" data-page="${page + 1}" ${nextDisabled}>${t('下一页')}</button>
+      </div>
+    </div>
+  `;
+}
+
+function bindPagination(key, onChange) {
+  const pager = content.querySelector(`.pager[data-key="${key}"]`);
+  if (!pager) return;
+  pager.querySelectorAll('button[data-page]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const page = Number.parseInt(btn.dataset.page, 10);
+      if (!Number.isFinite(page)) return;
+      const stateItem = getPaginationState(key);
+      if (page < 1 || page === stateItem.page) return;
+      stateItem.page = page;
+      onChange();
+    });
+  });
+}
+
+function iconImg(src, alt = '') {
+  const safeAlt = escapeHTML(alt);
+  return `<img class="icon-img" src="${src}" alt="${safeAlt}" />`;
+}
+
 function renderBar(used, total) {
   const safeTotal = total > 0 ? total : 1;
   const percent = Math.min(100, Math.max(0, Math.round((used / safeTotal) * 100)));
@@ -1022,7 +1153,7 @@ function renderBar(used, total) {
 }
 
 function iconCell(symbol, label = '') {
-  const title = label ? ` title="${label}"` : '';
+  const title = label ? ` title="${escapeHTML(label)}"` : '';
   return `<span class="list-icon"${title}>${symbol}</span>`;
 }
 
@@ -1072,14 +1203,25 @@ function setHelmRemark(name, version, remark) {
 }
 
 function renderVersionChips(name, versions) {
-  return (versions || []).map(v => {
+  const list = (versions || []).map(v => {
     const remark = getHelmRemark(name, v);
     const title = remark ? ` title="${remark}"` : '';
     const current = state.helmCurrentVersions && state.helmCurrentVersions[name] && state.helmCurrentVersions[name].has(v);
     const cls = current ? 'version-chip current' : 'version-chip';
     const currentLabel = current ? ` data-current="true" data-label="${t('当前')}"` : '';
-    return `<button class="${cls}" data-action="local-open" data-name="${name}" data-version="${v}"${currentLabel}${title}>${v}</button>`;
+    const actions = buildActionMenu([
+      { label: t('部署'), action: 'local-version-deploy', attrs: { name, version: v, versions: (versions || []).join(',') } },
+      { label: t('编辑文件'), action: 'local-version-edit', attrs: { name, version: v } },
+      { label: t('删除该版本'), action: 'local-version-delete', attrs: { name, version: v } }
+    ]);
+    return `
+      <div class="version-item">
+        <button class="${cls}" data-action="local-open" data-name="${name}" data-version="${v}"${currentLabel}${title}>${v}</button>
+        ${actions}
+      </div>
+    `;
   }).join('');
+  return `<div class="version-list">${list}</div>`;
 }
 
 function normalizeChartName(chart) {
@@ -1095,6 +1237,152 @@ function normalizeChartName(chart) {
     name = name.split('/').pop();
   }
   return name;
+}
+
+function normalizeReleaseName(input) {
+  const base = String(input || '').trim() || 'release';
+  return base
+    .toLowerCase()
+    .replace(/[^a-z0-9-]/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 53) || 'release';
+}
+
+function buildVersionSelect(versions, selected) {
+  const unique = Array.from(new Set((versions || []).filter(Boolean)));
+  const options = unique.map(v => `<option value="${v}" ${v === selected ? 'selected' : ''}>${v}</option>`).join('');
+  return `<select id="helm-deploy-version">${options}</select>`;
+}
+
+async function openHelmDeployModal(options = {}) {
+  const namespaces = await getNamespaces();
+  const nsValue = normalizeNamespace(options.namespace || state.namespace || 'default');
+  const nsOptions = buildNamespaceOptions(namespaces, nsValue, false);
+  const versions = (options.versions || []).filter(Boolean);
+  const defaultVersion = options.version || (versions[versions.length - 1] || '');
+  const releaseDefault = options.release || normalizeReleaseName(options.name || normalizeChartName(options.chart) || 'release');
+  const versionField = versions.length
+    ? buildVersionSelect(versions, defaultVersion)
+    : `<input id="helm-deploy-version" type="text" value="${defaultVersion}" placeholder="v1.2.3" />`;
+  openModal(t('部署 Chart'), `
+    <form id="helm-deploy-form">
+      <div class="form-grid">
+        <div class="form-row">
+          <label>${t('命名空间')}</label>
+          <select id="helm-deploy-namespace">${nsOptions}</select>
+        </div>
+        <div class="form-row">
+          <label>${t('服务名称')}</label>
+          <input id="helm-deploy-release" type="text" value="${releaseDefault}" required />
+        </div>
+        <div class="form-row">
+          <label>${t('Chart 版本')}</label>
+          ${versionField}
+        </div>
+        <div class="form-row">
+          <label>${t('备注')}</label>
+          <input id="helm-deploy-remark" type="text" placeholder="${t('可选填写本次部署说明')}" />
+        </div>
+      </div>
+      <div class="form-row">
+        <label class="checkbox">
+          <input id="helm-deploy-wait" type="checkbox" />
+          ${t('等待资源就绪')}
+        </label>
+      </div>
+      <div id="helm-deploy-error" class="form-error hidden"></div>
+      <div class="form-actions">
+        <button class="button" type="button" id="helm-deploy-cancel">${t('取消')}</button>
+        <button class="button primary" type="submit">${t('部署')}</button>
+      </div>
+    </form>
+  `, true, null, '🚀', options.title || '');
+
+  document.getElementById('helm-deploy-cancel').addEventListener('click', closeModal);
+  const form = document.getElementById('helm-deploy-form');
+  const errorEl = document.getElementById('helm-deploy-error');
+  const showError = (msg) => {
+    errorEl.textContent = msg;
+    errorEl.classList.remove('hidden');
+  };
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    errorEl.classList.add('hidden');
+    const namespace = document.getElementById('helm-deploy-namespace').value || 'default';
+    const release = document.getElementById('helm-deploy-release').value.trim();
+    const version = document.getElementById('helm-deploy-version').value.trim();
+    const remark = document.getElementById('helm-deploy-remark').value.trim();
+    const wait = document.getElementById('helm-deploy-wait').checked;
+    if (!release) {
+      showError(t('服务名称必填'));
+      return;
+    }
+    if (!version) {
+      showError(t('Chart 版本必填'));
+      return;
+    }
+    try {
+      if (options.isLocal) {
+        await requestJSON('/helm/install/local', {
+          method: 'POST',
+          body: JSON.stringify({
+            name: options.name,
+            version,
+            namespace,
+            release_name: release,
+            values_yaml: '',
+            wait
+          })
+        });
+      } else {
+        await requestJSON('/helm/install', {
+          method: 'POST',
+          body: JSON.stringify({
+            chart: options.chart,
+            version,
+            namespace,
+            release_name: release,
+            values_yaml: '',
+            wait
+          })
+        });
+      }
+      if (remark) {
+        setHelmRemark(options.name || normalizeChartName(options.chart), version, remark);
+      }
+      let releaseInfo = null;
+      try {
+        const rels = await fetchJSON(`/helm/releases?namespace=${namespace}`);
+        releaseInfo = (rels.items || []).find(item => item.name === release) || null;
+      } catch (err) {
+        releaseInfo = null;
+      }
+      if (releaseInfo) {
+        openHelmReleaseStatus(releaseInfo);
+      } else {
+        openModal(t('部署成功'), `${release} -> ${options.chart || options.name}@${version}`);
+      }
+      renderHelm();
+    } catch (err) {
+      showError(err.message || t('部署失败'));
+    }
+  });
+}
+
+function openHelmReleaseStatus(release) {
+  if (!release) return;
+  const info = renderInfoList([
+    ['Release', release.name],
+    ['命名空间', release.namespace],
+    ['状态', release.status || '-'],
+    ['运行状态', release.health_status || '-'],
+    ['原因', release.health_reason || '-'],
+    ['副本', release.replicas || '-'],
+    ['Chart', `${release.chart}@${release.chart_version || '-'}`],
+    ['更新时间', release.updated || '-']
+  ]);
+  openModal(t('运行状态'), info, true, null, '🩺');
 }
 
 function buildCurrentVersionMap(releases) {
@@ -1431,12 +1719,16 @@ async function getNamespaces() {
 
 function buildNamespaceOptions(namespaces, current, includeAll = true) {
   const unique = new Set((namespaces || []).filter(Boolean));
-  if (current && current !== 'all' && !unique.has(current)) {
-    unique.add(current);
+  const normalizedCurrent = (!includeAll && current === 'all') ? '' : current;
+  if (normalizedCurrent && normalizedCurrent !== 'all' && !unique.has(normalizedCurrent)) {
+    unique.add(normalizedCurrent);
   }
   const items = Array.from(unique).sort();
   const options = includeAll ? ['all', ...items] : items;
-  return options.map(ns => `<option value="${ns}" ${ns === current ? 'selected' : ''}>${ns}</option>`).join('');
+  return options.map(ns => {
+    const label = ns === 'all' ? t('全部') : ns;
+    return `<option value="${ns}" ${ns === normalizedCurrent ? 'selected' : ''}>${label}</option>`;
+  }).join('');
 }
 
 async function resolveContainer(ns, name, container) {
@@ -1589,10 +1881,23 @@ async function openLogStream(ns, name, container) {
   let source = null;
   const selected = await resolveContainer(ns, name, container);
   const qs = selected ? `&container=${encodeURIComponent(selected)}` : '';
-  openModal(`${t('日志')} ${ns}/${name}`, `<div class="log-stream" id="log-stream"></div>`, true, () => {
+  openModal(`${t('日志')} ${ns}/${name}`, `
+    <div class="terminal-bar">
+      <button class="button" id="log-copy">${t('复制')}</button>
+    </div>
+    <div class="log-stream" id="log-stream" tabindex="0"></div>
+  `, true, () => {
     if (source) source.close();
   });
   const target = document.getElementById('log-stream');
+  const copyBtn = document.getElementById('log-copy');
+  copyBtn.addEventListener('click', async () => {
+    const selectedText = getSelectionTextWithin(target);
+    const text = selectedText || target.textContent || '';
+    if (!text) return;
+    const ok = await copyTextToClipboard(text);
+    if (!ok) openModal(t('复制失败'), t('浏览器不支持剪贴板'));
+  });
   source = new EventSource(`${API_BASE}/pods/${ns}/${name}/logs?follow=1&tail=200${qs}`);
   source.onmessage = (evt) => {
     target.textContent += `${evt.data}\n`;
@@ -1611,6 +1916,300 @@ function computeTerminalSize(el) {
   return { rows, cols };
 }
 
+function createTerminalEmulator(output, initialSize = {}) {
+  let lines = [[]];
+  let row = 0;
+  let col = 0;
+  let saved = { row: 0, col: 0 };
+  let renderPending = false;
+  let hasFocus = false;
+  let cursorVisible = true;
+  let cursorTimer = null;
+  const maxLines = 2000;
+  let cols = Math.max(20, Number.isFinite(initialSize.cols) ? initialSize.cols : 80);
+  let rows = Math.max(5, Number.isFinite(initialSize.rows) ? initialSize.rows : 24);
+
+  const ensureRow = (r) => {
+    while (lines.length <= r) lines.push([]);
+  };
+
+  const clampCursor = () => {
+    if (row < 0) row = 0;
+    if (col < 0) col = 0;
+    if (col > cols) col = cols;
+    ensureRow(row);
+  };
+
+  const scrollIfNeeded = () => {
+    if (lines.length > maxLines) {
+      const excess = lines.length - maxLines;
+      lines.splice(0, excess);
+      row = Math.max(0, row - excess);
+    }
+  };
+
+  const setChar = (ch) => {
+    if (cols > 0 && col >= cols) {
+      row += 1;
+      col = 0;
+      ensureRow(row);
+      scrollIfNeeded();
+    }
+    ensureRow(row);
+    const line = lines[row];
+    while (line.length <= col) line.push(' ');
+    line[col] = ch;
+    col += 1;
+  };
+
+  const clearLine = (mode) => {
+    ensureRow(row);
+    const line = lines[row];
+    if (mode === 2) {
+      line.length = 0;
+      col = 0;
+      return;
+    }
+    if (mode === 0) {
+      line.length = Math.min(line.length, col);
+      return;
+    }
+    if (mode === 1) {
+      for (let i = 0; i < Math.min(col, line.length); i += 1) {
+        line[i] = ' ';
+      }
+    }
+  };
+
+  const clearScreen = (mode) => {
+    if (mode === 2 || mode === 3) {
+      lines = [[]];
+      row = 0;
+      col = 0;
+      return;
+    }
+    if (mode === 0) {
+      lines = lines.slice(0, row + 1);
+      clearLine(0);
+      return;
+    }
+    if (mode === 1) {
+      lines = lines.slice(row);
+      row = 0;
+      clearLine(1);
+    }
+  };
+
+  const handleCSI = (params, final) => {
+    const parts = params.split(';').map(p => Number.parseInt(p.replace(/[^0-9]/g, ''), 10) || 0);
+    const count = parts[0] || 0;
+    switch (final) {
+      case 'A':
+        row -= count || 1;
+        clampCursor();
+        break;
+      case 'B':
+        row += count || 1;
+        clampCursor();
+        break;
+      case 'C':
+        col += count || 1;
+        clampCursor();
+        break;
+      case 'D':
+        col -= count || 1;
+        clampCursor();
+        break;
+      case 'G':
+        col = Math.max(0, (count || 1) - 1);
+        clampCursor();
+        break;
+      case 'H':
+      case 'f': {
+        const r = (parts[0] || 1) - 1;
+        const c = (parts[1] || 1) - 1;
+        row = Math.max(0, r);
+        col = Math.max(0, c);
+        clampCursor();
+        break;
+      }
+      case 'K':
+        clearLine(count);
+        break;
+      case 'J':
+        clearScreen(count);
+        break;
+      case 's':
+        saved = { row, col };
+        break;
+      case 'u':
+        row = saved.row;
+        col = saved.col;
+        clampCursor();
+        break;
+      case 'm':
+      case 'h':
+      case 'l':
+      default:
+        break;
+    }
+  };
+
+  const render = () => {
+    renderPending = false;
+    const showCursor = hasFocus && cursorVisible;
+    if (!showCursor) {
+      output.textContent = lines.map(line => line.join('')).join('\n');
+      output.scrollTop = output.scrollHeight;
+      return;
+    }
+    const maxRow = Math.max(lines.length - 1, row);
+    const rendered = [];
+    for (let r = 0; r <= maxRow; r += 1) {
+      const rawLine = (lines[r] || []).join('');
+      if (r !== row) {
+        rendered.push(escapeHTML(rawLine));
+        continue;
+      }
+      const pad = col > rawLine.length ? ' '.repeat(col - rawLine.length) : '';
+      const line = rawLine + pad;
+      const before = escapeHTML(line.slice(0, col));
+      const cursorChar = line[col] || ' ';
+      const after = escapeHTML(line.slice(col + 1));
+      rendered.push(`${before}<span class="terminal-cursor">${escapeHTML(cursorChar)}</span>${after}`);
+    }
+    output.innerHTML = rendered.join('\n');
+    output.scrollTop = output.scrollHeight;
+  };
+
+  const scheduleRender = () => {
+    if (renderPending) return;
+    renderPending = true;
+    requestAnimationFrame(render);
+  };
+
+  const write = (input) => {
+    const data = String(input || '');
+    let i = 0;
+    while (i < data.length) {
+      const ch = data[i];
+      if (ch === '\x1b') {
+        const next = data[i + 1];
+        if (next === '[') {
+          i += 2;
+          let params = '';
+          while (i < data.length) {
+            const c = data[i];
+            if (c >= '@' && c <= '~') {
+              handleCSI(params, c);
+              i += 1;
+              break;
+            }
+            params += c;
+            i += 1;
+          }
+          continue;
+        }
+        if (next === ']') {
+          i += 2;
+          while (i < data.length) {
+            const c = data[i];
+            if (c === '\x07') {
+              i += 1;
+              break;
+            }
+            if (c === '\x1b' && data[i + 1] === '\\') {
+              i += 2;
+              break;
+            }
+            i += 1;
+          }
+          continue;
+        }
+        i += 1;
+        continue;
+      }
+      if (ch === '\r') {
+        col = 0;
+        i += 1;
+        continue;
+      }
+      if (ch === '\n') {
+        row += 1;
+        col = 0;
+        ensureRow(row);
+        scrollIfNeeded();
+        i += 1;
+        continue;
+      }
+      if (ch === '\b') {
+        col = Math.max(0, col - 1);
+        i += 1;
+        continue;
+      }
+      if (ch === '\t') {
+        const spaces = 8 - (col % 8 || 8);
+        for (let s = 0; s < spaces; s += 1) {
+          setChar(' ');
+        }
+        i += 1;
+        continue;
+      }
+      setChar(ch);
+      i += 1;
+    }
+    scheduleRender();
+  };
+
+  const clear = () => {
+    lines = [[]];
+    row = 0;
+    col = 0;
+    scheduleRender();
+  };
+
+  const setSize = (size = {}) => {
+    const nextCols = Math.max(20, Number.isFinite(size.cols) ? size.cols : cols);
+    const nextRows = Math.max(5, Number.isFinite(size.rows) ? size.rows : rows);
+    if (nextCols === cols && nextRows === rows) return;
+    cols = nextCols;
+    rows = nextRows;
+    clampCursor();
+    scheduleRender();
+  };
+
+  const isEmpty = () => lines.length === 1 && lines[0].length === 0;
+
+  const setFocus = (focus) => {
+    hasFocus = !!focus;
+    if (hasFocus) {
+      if (!cursorTimer) {
+        cursorTimer = setInterval(() => {
+          cursorVisible = !cursorVisible;
+          scheduleRender();
+        }, 550);
+      }
+      cursorVisible = true;
+    } else {
+      if (cursorTimer) {
+        clearInterval(cursorTimer);
+        cursorTimer = null;
+      }
+      cursorVisible = false;
+    }
+    scheduleRender();
+  };
+
+  const destroy = () => {
+    if (cursorTimer) {
+      clearInterval(cursorTimer);
+      cursorTimer = null;
+    }
+  };
+
+  return { write, clear, isEmpty, setSize, setFocus, destroy };
+}
+
 async function openTerminal(ns, name, container) {
   let socket = null;
   let history = [];
@@ -1622,6 +2221,8 @@ async function openTerminal(ns, name, container) {
     <div class="terminal-bar">
       <input id="terminal-capture" class="terminal-capture" type="text" autocomplete="off" />
       <button class="button" id="terminal-ctrlc">Ctrl+C</button>
+      <button class="button" id="terminal-copy">${t('复制')}</button>
+      <button class="button" id="terminal-paste">${t('粘贴')}</button>
       <button class="button" id="terminal-clear">${t('清屏')}</button>
     </div>
     <div class="terminal-bar">
@@ -1631,19 +2232,36 @@ async function openTerminal(ns, name, container) {
   `, true, () => {
     window.removeEventListener('resize', handleResize);
     if (socket) socket.close();
+    terminal.destroy();
   });
   const output = document.getElementById('terminal-output');
   const capture = document.getElementById('terminal-capture');
   const commandInput = document.getElementById('terminal-command');
   const sendBtn = document.getElementById('terminal-send');
   const ctrlBtn = document.getElementById('terminal-ctrlc');
+  const copyBtn = document.getElementById('terminal-copy');
+  const pasteBtn = document.getElementById('terminal-paste');
   const clearBtn = document.getElementById('terminal-clear');
-  output.addEventListener('click', () => capture.focus());
-  output.addEventListener('focus', () => capture.focus());
+  const initialSize = computeTerminalSize(output);
+  const terminal = createTerminalEmulator(output, initialSize);
+  const focusCaptureIfIdle = () => {
+    const selectedText = getSelectionTextWithin(output);
+    if (!selectedText) capture.focus();
+  };
+  output.addEventListener('mouseup', focusCaptureIfIdle);
+  output.addEventListener('click', focusCaptureIfIdle);
+  output.addEventListener('focus', () => {
+    terminal.setFocus(true);
+    focusCaptureIfIdle();
+  });
+  output.addEventListener('blur', () => terminal.setFocus(false));
+  capture.addEventListener('focus', () => terminal.setFocus(true));
+  capture.addEventListener('blur', () => terminal.setFocus(false));
   socket = new WebSocket(apiWebsocketURL(`/pods/${ns}/${name}/exec${qs}`, { role: state.role, user: authUser() }));
   const handleResize = () => {
-    if (!socket || socket.readyState !== WebSocket.OPEN) return;
     const size = computeTerminalSize(output);
+    terminal.setSize(size);
+    if (!socket || socket.readyState !== WebSocket.OPEN) return;
     socket.send(JSON.stringify({ type: 'resize', rows: size.rows, cols: size.cols }));
   };
   socket.onopen = () => {
@@ -1654,24 +2272,20 @@ async function openTerminal(ns, name, container) {
     try {
       const msg = JSON.parse(evt.data);
       if (msg.type === 'stdout' || msg.type === 'stderr') {
-        output.textContent += msg.data;
-        if (output.textContent.length > 50000) {
-          output.textContent = output.textContent.slice(-20000);
-        }
+        terminal.write(msg.data);
       } else if (msg.type === 'error') {
-        output.textContent += `\n[${t('错误')}] ${msg.data}\n`;
+        terminal.write(`\n[${t('错误')}] ${msg.data}\n`);
       }
     } catch (err) {
-      output.textContent += evt.data;
+      terminal.write(evt.data);
     }
-    output.scrollTop = output.scrollHeight;
   };
   socket.onerror = () => {
-    output.textContent += `\n[${t('终端连接异常')}]\n`;
+    terminal.write(`\n[${t('终端连接异常')}]\n`);
   };
   socket.onclose = () => {
-    if (!output.textContent.trim() && state.role !== 'admin') {
-      output.textContent = `[${t('终端需要管理员角色，请在右上角切换角色为管理员')}]`;
+    if (terminal.isEmpty() && state.role !== 'admin') {
+      terminal.write(`[${t('终端需要管理员角色，请在右上角切换角色为管理员')}]`);
     }
   };
   const sendRaw = (value) => {
@@ -1689,6 +2303,14 @@ async function openTerminal(ns, name, container) {
   const sendKey = (e) => {
     if (e.isComposing) return;
     const key = e.key;
+    const lower = key.toLowerCase();
+    if (e.ctrlKey) {
+      if (lower === 'c') {
+        const selectedText = getSelectionTextWithin(output);
+        if (selectedText) return;
+      }
+      if (lower === 'v') return;
+    }
     if (e.ctrlKey && key.length === 1) {
       const code = key.toUpperCase().charCodeAt(0) & 31;
       sendRaw(String.fromCharCode(code));
@@ -1804,8 +2426,27 @@ async function openTerminal(ns, name, container) {
     if (!socket || socket.readyState !== WebSocket.OPEN) return;
     socket.send(JSON.stringify({ type: 'stdin', data: '\u0003' }));
   });
+  copyBtn.addEventListener('click', async () => {
+    const selectedText = getSelectionTextWithin(output);
+    const text = selectedText || output.textContent || '';
+    if (!text) return;
+    const ok = await copyTextToClipboard(text);
+    if (!ok) openModal(t('复制失败'), t('浏览器不支持剪贴板'));
+  });
+  pasteBtn.addEventListener('click', async () => {
+    if (!navigator.clipboard || !navigator.clipboard.readText) {
+      openModal(t('粘贴失败'), t('浏览器不支持剪贴板读取'));
+      return;
+    }
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text) sendRaw(text);
+    } catch (err) {
+      openModal(t('粘贴失败'), err.message || t('无法读取剪贴板'));
+    }
+  });
   clearBtn.addEventListener('click', () => {
-    output.textContent = '';
+    terminal.clear();
   });
   window.addEventListener('resize', handleResize);
 }
@@ -1878,6 +2519,12 @@ async function renderDashboard() {
 
 function openClusterForm() {
   openModal(t('添加集群'), `
+    <div class="card" style="margin-bottom:12px;">
+      <h4>${t('绑定新的集群配置')}</h4>
+      <div class="form-hint">1. ${t('填写集群名称，便于识别与切换')}</div>
+      <div class="form-hint">2. ${t('填写 kubeconfig 路径或挂载后的文件路径')}</div>
+      <div class="form-hint">3. ${t('可选指定 Context，留空则使用默认')}</div>
+    </div>
     <form id="cluster-form">
       <div class="form-grid">
         <div class="form-row">
@@ -1933,7 +2580,7 @@ async function renderClusters() {
     const current = data.current || 'default';
     const options = Array.from(new Set(['default', ...items.map(c => c.name)]));
     const rows = items.map(c => [
-      iconCell('🧭', 'Cluster'),
+      iconCell(iconImg(ICONS.clusters, t('集群')), 'Cluster'),
       c.name,
       c.name === current ? badge('Running') : '-',
       c.kubeconfig || '-',
@@ -2117,7 +2764,7 @@ async function renderNodes() {
   try {
     const data = await fetchJSON('/nodes');
     const rows = data.items.map(n => [
-      iconCell('🖥️', 'Node'),
+      iconCell(iconImg(ICONS.nodes, t('节点')), 'Node'),
       `<button class="button" data-action="detail" data-node="${n.name}">${n.name}</button>`,
       statusDot(n.status),
       n.roles,
@@ -2138,15 +2785,17 @@ async function renderNodes() {
         { label: t('删除'), action: 'delete', attrs: { node: n.name } }
       ])
     ]);
-    const table = renderTableWithIcons(['', t('名称'), t('状态'), t('角色'), 'IP', 'Kubelet', 'KubeProxy', t('运行时'), 'OS', t('内核'), t('运行时长'), t('调度'), t('操作')], rows);
+    const pager = paginateRows(rows, 'nodes', 20);
+    const table = renderTableWithIcons(['', t('名称'), t('状态'), t('角色'), 'IP', 'Kubelet', 'KubeProxy', t('运行时'), 'OS', t('内核'), t('运行时长'), t('调度'), t('操作')], pager.pageRows);
     const toolbar = `
       <div class="toolbar">
         <button class="button primary" id="node-add">${t('添加节点')}</button>
       </div>
     `;
-    renderSection(t('节点管理'), `${toolbar}<div class="card">${table}</div>`);
+    renderSection(t('节点管理'), `${toolbar}<div class="card">${table}${renderPagination('nodes', pager.page, pager.pages, pager.total)}</div>`);
 
     document.getElementById('node-add').addEventListener('click', openNodeCreateForm);
+    bindPagination('nodes', renderNodes);
 
     content.querySelectorAll('button[data-action]').forEach(btn => {
       btn.addEventListener('click', async () => {
@@ -2256,21 +2905,21 @@ async function showNodeDetail(node) {
 
 async function renderWorkloads() {
   try {
-    const nsValue = normalizeNamespace(state.namespace);
-    if (nsValue !== state.namespace) {
+    const nsValue = state.namespace || 'default';
+    if (!state.namespace) {
       state.namespace = nsValue;
     }
     const [data, namespaces] = await Promise.all([
-      fetchJSON(`/workloads/deployments?namespace=${state.namespace}`),
+      fetchJSON(`/workloads/deployments?namespace=${encodeURIComponent(nsValue)}`),
       getNamespaces()
     ]);
-    const nsOptions = buildNamespaceOptions(namespaces, state.namespace, false);
+    const nsOptions = buildNamespaceOptions(namespaces, nsValue, true);
     const rows = data.items.map(d => [
-      iconCell('📦', 'Deployment'),
+      iconCell(iconImg(ICONS.workloads, t('工作负载')), 'Deployment'),
       d.namespace,
       d.name,
+      statusDot(d.status || 'Unknown', d.reason || ''),
       replicaStatusBadge(d),
-      `${d.replicas}`,
       d.images.join(', '),
       d.age,
       buildActionMenu([
@@ -2286,21 +2935,26 @@ async function renderWorkloads() {
         <button class="button primary" id="create-deploy">${t('新建 Deployment')}</button>
       </div>
     `;
-    const table = renderTableWithIcons(['', t('命名空间'), t('名称'), t('运行状态'), t('副本'), t('镜像'), t('运行时长'), t('操作')], rows);
-    renderSection(t('工作负载'), `${toolbar}<div class="card">${table}</div>`);
+    const pager = paginateRows(rows, 'workloads', 20);
+    const table = renderTableWithIcons(['', t('命名空间'), t('名称'), t('运行状态'), t('副本'), t('镜像'), t('运行时长'), t('操作')], pager.pageRows);
+    renderSection(t('工作负载'), `${toolbar}<div class="card">${table}${renderPagination('workloads', pager.page, pager.pages, pager.total)}</div>`);
 
     document.getElementById('ns-apply').addEventListener('click', () => {
       state.namespace = document.getElementById('ns-select').value || 'default';
+      getPaginationState('workloads').page = 1;
       renderWorkloads();
     });
     document.getElementById('ns-select').addEventListener('change', () => {
       state.namespace = document.getElementById('ns-select').value || 'default';
+      getPaginationState('workloads').page = 1;
       renderWorkloads();
     });
 
     document.getElementById('create-deploy').addEventListener('click', async () => {
       openWorkloadCreateModal({ type: 'deployment', refresh: 'workloads' });
     });
+
+    bindPagination('workloads', renderWorkloads);
 
     content.querySelectorAll('button[data-action]').forEach(btn => {
       btn.addEventListener('click', async () => {
@@ -2959,7 +3613,7 @@ async function renderPods() {
       </div>
     `;
     const rows = (data.items || []).map(p => [
-      iconCell('🧊', 'Pod'),
+      iconCell(iconImg(ICONS.pods, 'Pod'), 'Pod'),
       p.namespace,
       p.name,
       podStatusBadge(p),
@@ -2974,16 +3628,19 @@ async function renderPods() {
         { label: t('重启'), action: 'pod-restart', attrs: { name: p.name, ns: p.namespace } }
       ])
     ]);
-    const table = renderTableWithIcons(['', t('命名空间'), t('名称'), t('状态'), t('副本'), t('节点'), t('重启次数'), t('运行时长'), t('操作')], rows);
-    renderSection('Pods', `${toolbar}<div class="card">${table}</div>`);
+    const pager = paginateRows(rows, 'pods', 20);
+    const table = renderTableWithIcons(['', t('命名空间'), t('名称'), t('状态'), t('副本'), t('节点'), t('重启次数'), t('运行时长'), t('操作')], pager.pageRows);
+    renderSection('Pods', `${toolbar}<div class="card">${table}${renderPagination('pods', pager.page, pager.pages, pager.total)}</div>`);
 
     document.getElementById('pods-search').addEventListener('click', () => {
       state.namespace = document.getElementById('pods-ns-select').value || 'default';
       state.search.pods = document.getElementById('pods-query').value.trim();
+      getPaginationState('pods').page = 1;
       renderPods();
     });
     document.getElementById('pods-ns-select').addEventListener('change', () => {
       state.namespace = document.getElementById('pods-ns-select').value || 'default';
+      getPaginationState('pods').page = 1;
       renderPods();
     });
     document.getElementById('pods-refresh').addEventListener('click', renderPods);
@@ -3022,6 +3679,8 @@ async function renderPods() {
         });
       });
     });
+
+    bindPagination('pods', renderPods);
   } catch (err) {
     renderSection('Pods', `<div class="card">${t('加载失败')}: ${err.message}</div>`);
   }
@@ -3135,6 +3794,55 @@ async function openServiceDetail(ns, name) {
     }
   } catch (err) {
     openModal(t('Service 详情获取失败'), err.message);
+  }
+}
+
+async function openIngressDetail(ns, name) {
+  try {
+    const detail = await fetchJSON(`/ingresses/${ns}/${name}`);
+    const info = renderInfoList([
+      ['名称', `${detail.namespace}/${detail.name}`],
+      ['IngressClass', detail.class || '-'],
+      ['运行时长', detail.age || '-']
+    ]);
+    const ruleRows = [];
+    (detail.rules || []).forEach(rule => {
+      const host = rule.host || '-';
+      const paths = rule.paths || [];
+      if (paths.length === 0) {
+        ruleRows.push([host, '-', '-', '-']);
+        return;
+      }
+      paths.forEach(path => {
+        const portText = path.port_name || (path.port ? String(path.port) : '-');
+        const backend = path.service ? `${path.service}${portText !== '-' ? `:${portText}` : ''}` : '-';
+        ruleRows.push([host, path.path || '-', path.path_type || '-', backend]);
+      });
+    });
+    const rulesTable = ruleRows.length
+      ? renderTableWithIcons([t('主机'), t('路径'), t('类型'), t('后端')], ruleRows)
+      : `<div class="kv-empty">${t('暂无规则')}</div>`;
+    const tlsRows = (detail.tls || []).map(item => [
+      (item.hosts || []).join(', ') || '-',
+      item.secret_name || '-'
+    ]);
+    const tlsTable = tlsRows.length
+      ? renderTableWithIcons([t('主机'), t('Secret')], tlsRows)
+      : `<div class="kv-empty">${t('未配置 TLS')}</div>`;
+    const body = `
+      ${info}
+      <div class="card" style="margin-top:12px;">
+        <h4>Rules</h4>
+        ${rulesTable}
+      </div>
+      <div class="card" style="margin-top:12px;">
+        <h4>TLS</h4>
+        ${tlsTable}
+      </div>
+    `;
+    openModal(`${t('Ingress 详情')} ${ns}/${name}`, body, true);
+  } catch (err) {
+    openModal(t('Ingress 详情获取失败'), err.message);
   }
 }
 
@@ -3264,7 +3972,7 @@ async function openIngressCreateForm(preset = {}) {
   const loadIngressData = async (ns) => {
     const [services, classes, secrets] = await Promise.all([
       fetchJSON(`/services?namespace=${encodeURIComponent(ns)}`),
-      fetchJSON('/ingressclasses'),
+      fetchJSON('/ingressclasses').catch(() => ({ items: [] })),
       fetchJSON(`/secrets?namespace=${encodeURIComponent(ns)}&type=tls`)
     ]);
     servicesList = services.items || [];
@@ -3580,9 +4288,10 @@ async function renderServices() {
     const query = state.search.services || '';
     const ns = state.namespace || 'default';
     const listNamespace = query ? 'all' : ns;
+    const ingressNamespace = ns === 'all' ? 'all' : ns;
     const [services, ingresses, allServices, namespaces] = await Promise.all([
       fetchJSON(`/services?namespace=${encodeURIComponent(listNamespace)}&q=${encodeURIComponent(query)}`),
-      fetchJSON(`/ingresses?namespace=${encodeURIComponent(ns)}`),
+      fetchJSON(`/ingresses?namespace=${encodeURIComponent(ingressNamespace)}`),
       fetchJSON('/services?namespace=all'),
       getNamespaces()
     ]);
@@ -3600,7 +4309,7 @@ async function renderServices() {
       </div>
     `;
     const svcRows = (services.items || []).map(s => [
-      iconCell('🔗', 'Service'),
+      iconCell(iconImg(ICONS.services, t('服务')), 'Service'),
       s.namespace,
       s.name,
       s.type,
@@ -3614,23 +4323,32 @@ async function renderServices() {
       ])
     ]);
     const ingRows = (ingresses.items || []).map(i => [
-      iconCell('🌐', 'Ingress'),
+      iconCell(iconImg(ICONS.ingress, 'Ingress'), 'Ingress'),
       i.namespace,
       i.name,
       i.hosts || '-',
-      i.age
+      i.age,
+      buildActionMenu([
+        { label: t('详情'), action: 'ingress-detail', attrs: { name: i.name, ns: i.namespace } }
+      ])
     ]);
-    const svcTable = renderTableWithIcons(['', t('命名空间'), t('名称'), t('类型'), 'ClusterIP', t('端口'), t('运行时长'), t('操作')], svcRows);
-    const ingTable = renderTableWithIcons(['', t('命名空间'), t('名称'), 'Hosts', t('运行时长')], ingRows);
-    renderSection(t('服务 / Ingress'), `${toolbar}<div class="card"><h4>Services</h4>${svcTable}</div><div class="card" style="margin-top:16px;"><h4>Ingresses</h4>${ingTable}</div>`);
+    const svcPager = paginateRows(svcRows, 'services', 20);
+    const ingPager = paginateRows(ingRows, 'ingresses', 20);
+    const svcTable = renderTableWithIcons(['', t('命名空间'), t('名称'), t('类型'), 'ClusterIP', t('端口'), t('运行时长'), t('操作')], svcPager.pageRows);
+    const ingTable = renderTableWithIcons(['', t('命名空间'), t('名称'), 'Hosts', t('运行时长'), t('操作')], ingPager.pageRows);
+    renderSection(t('服务 / Ingress'), `${toolbar}<div class="card"><h4>Services</h4>${svcTable}${renderPagination('services', svcPager.page, svcPager.pages, svcPager.total)}</div><div class="card" style="margin-top:16px;"><h4>Ingresses</h4>${ingTable}${renderPagination('ingresses', ingPager.page, ingPager.pages, ingPager.total)}</div>`);
 
     document.getElementById('svc-search').addEventListener('click', () => {
       state.namespace = document.getElementById('svc-ns-select').value || 'default';
       state.search.services = document.getElementById('svc-query').value.trim();
+      getPaginationState('services').page = 1;
+      getPaginationState('ingresses').page = 1;
       renderServices();
     });
     document.getElementById('svc-ns-select').addEventListener('change', () => {
       state.namespace = document.getElementById('svc-ns-select').value || 'default';
+      getPaginationState('services').page = 1;
+      getPaginationState('ingresses').page = 1;
       renderServices();
     });
     document.getElementById('svc-refresh').addEventListener('click', renderServices);
@@ -3640,6 +4358,9 @@ async function renderServices() {
     document.getElementById('ingress-create').addEventListener('click', () => {
       openIngressCreateForm();
     });
+
+    bindPagination('services', renderServices);
+    bindPagination('ingresses', renderServices);
 
     content.querySelectorAll('button[data-action="svc-detail"]').forEach(btn => {
       btn.addEventListener('click', () => openServiceDetail(btn.dataset.ns, btn.dataset.name));
@@ -3661,6 +4382,9 @@ async function renderServices() {
           openModal(t('获取失败'), err.message);
         }
       });
+    });
+    content.querySelectorAll('button[data-action="ingress-detail"]').forEach(btn => {
+      btn.addEventListener('click', () => openIngressDetail(btn.dataset.ns, btn.dataset.name));
     });
     content.querySelectorAll('button[data-action="svc-delete"]').forEach(btn => {
       btn.addEventListener('click', async () => {
@@ -3923,7 +4647,7 @@ async function renderConfig() {
       </div>
     `;
     const cmRows = (cms.items || []).map(c => [
-      iconCell('🗂️', 'ConfigMap'),
+      iconCell(iconImg(ICONS.config, 'ConfigMap'), 'ConfigMap'),
       c.namespace,
       c.name,
       c.age,
@@ -3934,7 +4658,7 @@ async function renderConfig() {
       ])
     ]);
     const secRows = (secrets.items || []).map(s => [
-      iconCell('🔐', 'Secret'),
+      iconCell(iconImg(ICONS.config, 'Secret'), 'Secret'),
       s.namespace,
       s.name,
       s.type,
@@ -3945,26 +4669,34 @@ async function renderConfig() {
         { label: t('删除'), action: 'sec-delete', attrs: { name: s.name, ns: s.namespace } }
       ])
     ]);
-    const cmTable = renderTableWithIcons(['', t('命名空间'), t('名称'), t('运行时长'), t('操作')], cmRows);
-    const secTable = renderTableWithIcons(['', t('命名空间'), t('名称'), t('类型'), t('运行时长'), t('操作')], secRows);
+    const cmPager = paginateRows(cmRows, 'configmaps', 20);
+    const secPager = paginateRows(secRows, 'secrets', 20);
+    const cmTable = renderTableWithIcons(['', t('命名空间'), t('名称'), t('运行时长'), t('操作')], cmPager.pageRows);
+    const secTable = renderTableWithIcons(['', t('命名空间'), t('名称'), t('类型'), t('运行时长'), t('操作')], secPager.pageRows);
     renderSection(t('配置管理'), `${toolbar}
-      <div class="card"><h4>ConfigMaps</h4>${cmToolbar}${cmTable}</div>
-      <div class="card" style="margin-top:16px;"><h4>Secrets</h4>${secToolbar}${secTable}</div>`);
+      <div class="card"><h4>ConfigMaps</h4>${cmToolbar}${cmTable}${renderPagination('configmaps', cmPager.page, cmPager.pages, cmPager.total)}</div>
+      <div class="card" style="margin-top:16px;"><h4>Secrets</h4>${secToolbar}${secTable}${renderPagination('secrets', secPager.page, secPager.pages, secPager.total)}</div>`);
 
     document.getElementById('cfg-apply').addEventListener('click', () => {
       state.namespace = document.getElementById('cfg-ns-select').value || 'default';
+      getPaginationState('configmaps').page = 1;
+      getPaginationState('secrets').page = 1;
       renderConfig();
     });
     document.getElementById('cfg-ns-select').addEventListener('change', () => {
       state.namespace = document.getElementById('cfg-ns-select').value || 'default';
+      getPaginationState('configmaps').page = 1;
+      getPaginationState('secrets').page = 1;
       renderConfig();
     });
     document.getElementById('cm-search').addEventListener('click', () => {
       state.search.configmaps = document.getElementById('cm-query').value.trim();
+      getPaginationState('configmaps').page = 1;
       renderConfig();
     });
     document.getElementById('sec-search').addEventListener('click', () => {
       state.search.secrets = document.getElementById('sec-query').value.trim();
+      getPaginationState('secrets').page = 1;
       renderConfig();
     });
     document.getElementById('cm-create').addEventListener('click', () => {
@@ -4041,6 +4773,9 @@ async function renderConfig() {
         });
       });
     });
+
+    bindPagination('configmaps', renderConfig);
+    bindPagination('secrets', renderConfig);
   } catch (err) {
     renderSection(t('配置管理'), `<div class="card">${t('加载失败')}: ${err.message}</div>`);
   }
@@ -4061,6 +4796,139 @@ async function openPVCDetail(ns, name) {
   } catch (err) {
     openModal(t('PVC 详情获取失败'), err.message);
   }
+}
+
+async function openPVDetail(name) {
+  try {
+    const data = await fetchJSON(`/pvs/${name}`);
+    const body = renderInfoList([
+      ['名称', data.name],
+      ['状态', badge(data.status)],
+      ['StorageClass', data.storage_class || '-'],
+      ['容量', data.storage || '-'],
+      ['访问模式', data.access_modes || '-'],
+      ['回收策略', data.reclaim_policy || '-'],
+      ['绑定 Claim', data.claim || '-'],
+      ['挂载路径', data.path || '-'],
+      ['卷模式', data.volume_mode || '-']
+    ]);
+    openModal(`${t('PV 详情')} ${data.name}`, body, true);
+  } catch (err) {
+    openModal(t('PV 详情获取失败'), err.message);
+  }
+}
+
+function openPVForm() {
+  openModal(t('创建 PV'), `
+    <form id="pv-form">
+      <div class="form-grid">
+        <div class="form-row">
+          <label>${t('名称')}</label>
+          <input id="pv-name" type="text" placeholder="pv-name" required />
+        </div>
+        <div class="form-row">
+          <label>${t('容量')}</label>
+          <input id="pv-size" type="text" placeholder="10Gi" required />
+        </div>
+        <div class="form-row">
+          <label>StorageClass</label>
+          <input id="pv-class" type="text" placeholder="standard" />
+        </div>
+        <div class="form-row">
+          <label>${t('回收策略')}</label>
+          <select id="pv-reclaim">
+            <option value="Retain">Retain</option>
+            <option value="Delete">Delete</option>
+            <option value="Recycle">Recycle</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label>${t('挂载路径')}</label>
+          <input id="pv-path" type="text" placeholder="/data/kubevis/pv/pv-name" />
+        </div>
+      </div>
+      <div class="form-row">
+        <label>${t('访问模式')}</label>
+        <div class="form-grid">
+          <label class="checkbox">
+            <input type="checkbox" name="pv-access" value="ReadWriteOnce" checked />
+            <span>${t('单节点读写 (RWO)')}</span>
+          </label>
+          <label class="checkbox">
+            <input type="checkbox" name="pv-access" value="ReadOnlyMany" />
+            <span>${t('多节点只读 (ROX)')}</span>
+          </label>
+          <label class="checkbox">
+            <input type="checkbox" name="pv-access" value="ReadWriteMany" />
+            <span>${t('多节点读写 (RWX)')}</span>
+          </label>
+          <label class="checkbox">
+            <input type="checkbox" name="pv-access" value="ReadWriteOncePod" />
+            <span>${t('单 Pod 读写 (RWOP)')}</span>
+          </label>
+        </div>
+      </div>
+      <div id="pv-error" class="form-error hidden"></div>
+      <div class="form-actions">
+        <button class="button" type="button" id="pv-cancel">${t('取消')}</button>
+        <button class="button primary" type="submit">${t('创建')}</button>
+      </div>
+    </form>
+  `, true, null, '🧱', t('创建新的 PV'));
+
+  document.getElementById('pv-cancel').addEventListener('click', closeModal);
+  const form = document.getElementById('pv-form');
+  const errorEl = document.getElementById('pv-error');
+  const submitBtn = form.querySelector('button[type="submit"]');
+  const showError = (msg) => {
+    errorEl.textContent = msg;
+    errorEl.classList.remove('hidden');
+  };
+  const clearError = () => {
+    errorEl.textContent = '';
+    errorEl.classList.add('hidden');
+  };
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    clearError();
+    try {
+      const name = document.getElementById('pv-name').value.trim();
+      const size = document.getElementById('pv-size').value.trim();
+      const storageClass = document.getElementById('pv-class').value.trim();
+      const reclaim = document.getElementById('pv-reclaim').value || 'Retain';
+      const path = document.getElementById('pv-path').value.trim();
+      const accessModes = Array.from(form.querySelectorAll('input[name="pv-access"]:checked'))
+        .map(el => el.value);
+      if (!name || !size) {
+        showError(t('名称和容量必填'));
+        return;
+      }
+      if (accessModes.length === 0) {
+        showError(t('请至少选择一个访问模式'));
+        return;
+      }
+      submitBtn.disabled = true;
+      submitBtn.textContent = t('创建中...');
+      await requestJSON('/pvs', {
+        method: 'POST',
+        body: JSON.stringify({
+          name,
+          size,
+          storage_class: storageClass,
+          access_modes: accessModes,
+          reclaim_policy: reclaim,
+          path
+        })
+      });
+      openModal(t('创建完成'), name);
+      renderStorage();
+    } catch (err) {
+      showError(err.message);
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = t('创建');
+    }
+  });
 }
 
 async function openPVCForm(mode, preset = {}) {
@@ -4188,10 +5056,11 @@ async function renderStorage() {
     const ns = state.namespace || 'default';
     const query = state.search.pvcs || '';
     const listNamespace = query ? 'all' : ns;
-    const [pvcs, allPvcs, namespaces] = await Promise.all([
+    const [pvcs, allPvcs, namespaces, pvsResp] = await Promise.all([
       fetchJSON(`/pvcs?namespace=${encodeURIComponent(listNamespace)}&q=${encodeURIComponent(query)}`),
-      fetchJSON('/pvcs?namespace=all'),
-      getNamespaces()
+      fetchJSON('/pvcs?namespace=all').catch(() => ({ items: [] })),
+      getNamespaces(),
+      fetchJSON('/pvs').catch((err) => ({ items: [], error: err.message }))
     ]);
     const suggestions = (allPvcs.items || []).map(p => p.name);
     const nsOptions = buildNamespaceOptions(namespaces, ns, true);
@@ -4206,7 +5075,7 @@ async function renderStorage() {
       </div>
     `;
     const rows = (pvcs.items || []).map(p => [
-      iconCell('💾', 'PVC'),
+      iconCell(iconImg(ICONS.storage, 'PVC'), 'PVC'),
       p.namespace,
       p.name,
       statusDot(p.status),
@@ -4220,22 +5089,61 @@ async function renderStorage() {
         { label: t('删除'), action: 'pvc-delete', attrs: { name: p.name, ns: p.namespace } }
       ])
     ]);
-    const table = renderTableWithIcons(['', t('命名空间'), t('名称'), t('状态'), t('容量'), 'StorageClass', t('访问模式'), t('运行时长'), t('操作')], rows);
-    renderSection(t('存储 (PVC)'), `${toolbar}<div class="card">${table}</div>`);
+    const pvRows = (pvsResp.items || []).map(p => [
+      iconCell(iconImg(ICONS.storage, 'PV'), 'PV'),
+      p.name,
+      statusDot(p.status),
+      p.storage,
+      p.storage_class || '-',
+      p.access_modes || '-',
+      p.reclaim_policy || '-',
+      p.claim || '-',
+      p.age,
+      buildActionMenu([
+        { label: t('详情'), action: 'pv-detail', attrs: { name: p.name } },
+        { label: t('删除'), action: 'pv-delete', attrs: { name: p.name } }
+      ])
+    ]);
+    const pager = paginateRows(rows, 'pvcs', 20);
+    const pvPager = paginateRows(pvRows, 'pvs', 20);
+    const table = renderTableWithIcons(['', t('命名空间'), t('名称'), t('状态'), t('容量'), 'StorageClass', t('访问模式'), t('运行时长'), t('操作')], pager.pageRows);
+    const pvTable = pvRows.length
+      ? renderTableWithIcons(['', t('名称'), t('状态'), t('容量'), 'StorageClass', t('访问模式'), t('回收策略'), t('绑定 Claim'), t('运行时长'), t('操作')], pvPager.pageRows)
+      : `<div class="kv-empty">${t('暂无 PV')}</div>`;
+    const pvError = pvsResp.error ? `<div class="form-error">${t('加载失败')}: ${pvsResp.error}</div>` : '';
+    renderSection(t('存储 (PVC)'), `${toolbar}<div class="card">${table}${renderPagination('pvcs', pager.page, pager.pages, pager.total)}</div>
+      <div class="card" style="margin-top:16px;">
+        <h4>PersistentVolumes</h4>
+        <div class="toolbar">
+          <button class="button primary" id="pv-create">${t('创建 PV')}</button>
+        </div>
+        ${pvError}
+        ${pvTable}
+        ${renderPagination('pvs', pvPager.page, pvPager.pages, pvPager.total)}
+      </div>`);
 
     document.getElementById('pvc-search').addEventListener('click', () => {
       state.namespace = document.getElementById('pvc-ns-select').value || 'default';
       state.search.pvcs = document.getElementById('pvc-query').value.trim();
+      getPaginationState('pvcs').page = 1;
       renderStorage();
     });
     document.getElementById('pvc-ns-select').addEventListener('change', () => {
       state.namespace = document.getElementById('pvc-ns-select').value || 'default';
+      getPaginationState('pvcs').page = 1;
       renderStorage();
     });
     document.getElementById('pvc-refresh').addEventListener('click', renderStorage);
     document.getElementById('pvc-create').addEventListener('click', () => {
       openPVCForm('create');
     });
+
+    bindPagination('pvcs', renderStorage);
+
+    const pvCreateBtn = document.getElementById('pv-create');
+    if (pvCreateBtn) {
+      pvCreateBtn.addEventListener('click', openPVForm);
+    }
 
     content.querySelectorAll('button[data-action="pvc-detail"]').forEach(btn => {
       btn.addEventListener('click', () => openPVCDetail(btn.dataset.ns, btn.dataset.name));
@@ -4274,6 +5182,30 @@ async function renderStorage() {
         });
       });
     });
+
+    content.querySelectorAll('button[data-action="pv-detail"]').forEach(btn => {
+      btn.addEventListener('click', () => openPVDetail(btn.dataset.name));
+    });
+
+    content.querySelectorAll('button[data-action="pv-delete"]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const name = btn.dataset.name;
+        openConfirmModal({
+          title: t('删除 PV'),
+          subtitle: t('删除确认'),
+          message: `${t('确认删除')} ${name} ?`,
+          icon: '🗑️',
+          confirmText: t('删除'),
+          onConfirm: async () => {
+            await requestJSON(`/pvs/${name}`, { method: 'DELETE' });
+            openModal(t('删除完成'), name);
+            renderStorage();
+          }
+        });
+      });
+    });
+
+    bindPagination('pvs', renderStorage);
   } catch (err) {
     renderSection(t('存储 (PVC)'), `<div class="card">${t('加载失败')}: ${err.message}</div>`);
   }
@@ -4292,17 +5224,20 @@ async function renderHelm() {
       getNamespaces()
     ]);
     const nsOptions = buildNamespaceOptions(namespaces, state.namespace, false);
-    const repoRows = repos.items.map(r => [iconCell('📚', 'Repo'), r.name, r.url]);
+    const repoRows = repos.items.map(r => [iconCell(iconImg(ICONS.helm, 'Repo'), 'Repo'), r.name, r.url]);
     const repoTable = renderTableWithIcons(['', t('名称'), 'URL'], repoRows);
     state.helmCurrentVersions = buildCurrentVersionMap(releases.items || []);
+    const releaseMap = new Map();
     const releaseRows = releases.items.map(r => {
       const status = r.health_status || r.status;
       const statusBadge = statusDot(status, r.health_reason || '');
       const replicas = r.replicas || '-';
       const chartVersion = r.chart_version || '-';
       const localAttr = r.local ? 'true' : 'false';
+      const releaseKey = encodeURIComponent(`${r.namespace}/${r.name}`);
+      releaseMap.set(releaseKey, r);
       return [
-        iconCell('⛵', 'Release'),
+        iconCell(iconImg(ICONS.helm, 'Release'), 'Release'),
         r.name,
         r.namespace,
         r.revision,
@@ -4311,6 +5246,7 @@ async function renderHelm() {
         `${r.chart}@${chartVersion}`,
         r.updated,
         buildActionMenu([
+          { label: t('运行状态'), action: 'helm-status', attrs: { key: releaseKey } },
           { label: t('回滚上一个版本'), action: 'helm-rollback-prev', attrs: { release: r.name, ns: r.namespace, rev: r.revision } },
           { label: t('编辑文件'), action: 'helm-edit', attrs: { chart: r.chart, version: chartVersion, local: localAttr } },
           { label: t('删除版本'), action: 'helm-delete-version', attrs: { chart: r.chart, version: chartVersion, local: localAttr } },
@@ -4322,11 +5258,13 @@ async function renderHelm() {
 
     const localItems = localCharts.items || [];
     const localRows = localItems.map(c => [
-      iconCell('📦', 'Chart'),
+      iconCell(iconImg(ICONS.helm, 'Chart'), 'Chart'),
       c.name,
       `<div class="version-chips">${renderVersionChips(c.name, c.versions)}</div>`,
       buildActionMenu([
-        { label: t('编辑最新版本'), action: 'local-open', attrs: { name: c.name, versions: c.versions.join(',') } }
+        { label: t('部署'), action: 'local-deploy', attrs: { name: c.name, versions: c.versions.join(',') } },
+        { label: t('编辑最新版本'), action: 'local-open', attrs: { name: c.name, versions: c.versions.join(',') } },
+        { label: t('删除 Chart'), action: 'local-delete-chart', attrs: { name: c.name } }
       ])
     ]);
     const localTable = renderTableWithIcons(['', 'Chart', t('版本列表'), t('操作')], localRows);
@@ -4373,35 +5311,34 @@ async function renderHelm() {
       const query = document.getElementById('helm-query').value || '';
       try {
         const charts = await fetchJSON(`/helm/charts?q=${encodeURIComponent(query)}`);
+        const chartVersions = new Map();
+        (charts.items || []).forEach(c => {
+          const key = `${c.repo}/${c.name}`;
+          if (!chartVersions.has(key)) chartVersions.set(key, []);
+          chartVersions.get(key).push(c.version);
+        });
         const chartRows = charts.items.map(c => [
-          iconCell('🧩', 'Chart'),
+          iconCell(iconImg(ICONS.helm, 'Chart'), 'Chart'),
           `${c.repo}/${c.name}`,
           c.version,
           c.app_version,
           c.description || '-',
           buildActionMenu([
-            { label: t('安装'), action: 'helm-install', attrs: { chart: `${c.repo}/${c.name}` } }
+            { label: t('部署'), action: 'helm-deploy', attrs: { chart: `${c.repo}/${c.name}`, version: c.version, versions: (chartVersions.get(`${c.repo}/${c.name}`) || []).join(',') } }
           ])
         ]);
         const chartTable = renderTableWithIcons(['', 'Chart', t('版本'), 'App', t('描述'), t('操作')], chartRows);
         document.getElementById('helm-charts').innerHTML = chartTable;
-        content.querySelectorAll('button[data-action="helm-install"]').forEach(btn => {
+        content.querySelectorAll('button[data-action="helm-deploy"]').forEach(btn => {
           btn.addEventListener('click', async () => {
             const chart = btn.dataset.chart;
-            const release = prompt(t('Release 名称'));
-            if (!release) return;
-            const ns = prompt(t('命名空间'), state.namespace) || state.namespace;
-            const values = prompt(t('values.yaml (可选)'));
-            try {
-              await request('/helm/install', {
-                method: 'POST',
-                body: JSON.stringify({ release_name: release, chart, namespace: ns, values_yaml: values || '' })
-              });
-              openModal(t('安装成功'), `${release} -> ${chart}`);
-              renderHelm();
-            } catch (err) {
-              openModal(t('安装失败'), err.message);
-            }
+            const versions = (btn.dataset.versions || '').split(',').filter(Boolean);
+            await openHelmDeployModal({
+              chart,
+              versions,
+              version: btn.dataset.version || '',
+              namespace: state.namespace
+            });
           });
         });
       } catch (err) {
@@ -4421,6 +5358,14 @@ async function renderHelm() {
         } catch (err) {
           openModal(t('卸载失败'), err.message);
         }
+      });
+    });
+
+    content.querySelectorAll('button[data-action="helm-status"]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.key;
+        const release = releaseMap.get(key);
+        if (release) openHelmReleaseStatus(release);
       });
     });
 
@@ -4466,14 +5411,22 @@ async function renderHelm() {
           openModal(t('提示'), t('该 Chart 不是本地版本，无法删除'));
           return;
         }
-        if (!confirm(`${t('确认删除本地版本')} ${name}@${version} ?`)) return;
-        try {
-          await requestJSON(`/helm/charts/local/${name}/${version}`, { method: 'DELETE' });
-          openModal(t('删除完成'), `${name}@${version}`);
-          renderHelm();
-        } catch (err) {
-          openModal(t('删除失败'), err.message);
-        }
+        openConfirmModal({
+          title: t('删除版本'),
+          subtitle: t('删除确认'),
+          message: `${t('确认删除本地版本')} ${name}@${version} ?`,
+          icon: '🗑️',
+          confirmText: t('删除'),
+          onConfirm: async () => {
+            try {
+              await requestJSON(`/helm/charts/local/${name}/${version}`, { method: 'DELETE' });
+              openModal(t('删除完成'), `${name}@${version}`);
+              renderHelm();
+            } catch (err) {
+              openModal(t('删除失败'), err.message);
+            }
+          }
+        });
       });
     });
 
@@ -4508,9 +5461,94 @@ async function renderHelm() {
         }
         const versions = (btn.dataset.versions || '').split(',').filter(Boolean);
         const latest = versions[versions.length - 1] || '';
-        const selected = prompt(t('选择版本'), latest) || '';
-        if (!selected) return;
-        openHelmEditorPage(name, selected);
+        if (!latest) return;
+        openHelmEditorPage(name, latest);
+      });
+    });
+
+    content.querySelectorAll('button[data-action="local-version-edit"]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const name = btn.dataset.name;
+        const version = btn.dataset.version;
+        if (!name || !version) return;
+        openHelmEditorPage(name, version);
+      });
+    });
+
+    content.querySelectorAll('button[data-action="local-version-deploy"]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const name = btn.dataset.name;
+        const version = btn.dataset.version;
+        const versions = (btn.dataset.versions || '').split(',').filter(Boolean);
+        await openHelmDeployModal({
+          isLocal: true,
+          name,
+          versions: versions.length ? versions : [version],
+          version,
+          namespace: state.namespace,
+          title: `${name}`
+        });
+      });
+    });
+
+    content.querySelectorAll('button[data-action="local-version-delete"]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const name = btn.dataset.name;
+        const version = btn.dataset.version;
+        if (!name || !version) return;
+        openConfirmModal({
+          title: t('删除版本'),
+          subtitle: t('删除确认'),
+          message: `${t('确认删除本地版本')} ${name}@${version} ?`,
+          icon: '🗑️',
+          confirmText: t('删除'),
+          onConfirm: async () => {
+            try {
+              await requestJSON(`/helm/charts/local/${name}/${version}`, { method: 'DELETE' });
+              openModal(t('删除完成'), `${name}@${version}`);
+              renderHelm();
+            } catch (err) {
+              openModal(t('删除失败'), err.message);
+            }
+          }
+        });
+      });
+    });
+
+    content.querySelectorAll('button[data-action="local-deploy"]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const name = btn.dataset.name;
+        const versions = (btn.dataset.versions || '').split(',').filter(Boolean);
+        await openHelmDeployModal({
+          isLocal: true,
+          name,
+          versions,
+          version: versions[versions.length - 1] || '',
+          namespace: state.namespace,
+          title: `${name}`
+        });
+      });
+    });
+
+    content.querySelectorAll('button[data-action="local-delete-chart"]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const name = btn.dataset.name;
+        openConfirmModal({
+          title: t('删除 Chart'),
+          subtitle: t('删除确认'),
+          message: `${t('确认删除 Chart')} ${name} ?`,
+          icon: '🗑️',
+          confirmText: t('删除'),
+          onConfirm: async () => {
+            try {
+              await requestJSON(`/helm/charts/local/${name}`, { method: 'DELETE' });
+              openModal(t('删除完成'), name);
+              renderHelm();
+            } catch (err) {
+              openModal(t('删除失败'), err.message);
+            }
+          }
+        });
       });
     });
   } catch (err) {
@@ -4607,8 +5645,11 @@ function openHelmEditorPage(name, version) {
     openModal(t('提示'), t('参数缺失，无法打开编辑器'));
     return;
   }
-  const url = `/helm-editor.html?name=${encodeURIComponent(chartName)}&version=${encodeURIComponent(version)}`;
-  window.location.href = url;
+  loadLocalEditor(chartName, version).catch((err) => openModal(t('加载失败'), err.message));
+  const editor = document.getElementById('local-editor');
+  if (editor) {
+    editor.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 }
 
 async function loadLocalEditor(name, version, openPath = '') {
@@ -4661,9 +5702,21 @@ async function loadLocalEditor(name, version, openPath = '') {
     const fileNameEl = document.getElementById('helm-file-name');
     const contentEl = document.getElementById('local-file-content');
     const highlightEl = document.getElementById('helm-code-highlight');
+    const highlightConfig = { maxChars: 40000, maxLines: 1200, delay: 120 };
+    let highlightTimer = null;
     const updateHighlight = () => {
       if (!highlightEl) return;
-      highlightEl.innerHTML = `${highlightYAML(contentEl.value)}\n`;
+      const text = contentEl.value || '';
+      const lineCount = text.split('\n').length;
+      if (text.length > highlightConfig.maxChars || lineCount > highlightConfig.maxLines) {
+        highlightEl.textContent = text;
+        return;
+      }
+      highlightEl.innerHTML = `${highlightYAML(text)}\n`;
+    };
+    const scheduleHighlight = () => {
+      if (highlightTimer) clearTimeout(highlightTimer);
+      highlightTimer = setTimeout(updateHighlight, highlightConfig.delay);
     };
     const openFile = async (filePath) => {
       if (!filePath) return;
@@ -4705,7 +5758,7 @@ async function loadLocalEditor(name, version, openPath = '') {
       await openFile(state.helmLocal.filePath);
     });
 
-    contentEl.addEventListener('input', updateHighlight);
+    contentEl.addEventListener('input', scheduleHighlight);
     contentEl.addEventListener('scroll', () => {
       if (!highlightEl) return;
       highlightEl.scrollTop = contentEl.scrollTop;
@@ -4717,11 +5770,18 @@ async function loadLocalEditor(name, version, openPath = '') {
         openModal(t('提示'), t('请选择要保存的文件'));
         return;
       }
+      const safePath = escapeHTML(state.helmLocal.filePath || '');
       openModal(t('保存为新版本'), `
+        <div class="card" style="margin-bottom:12px;">
+          <h4>${t('生成新版本')}</h4>
+          <div class="form-hint">1. ${t('保存将创建新版本，不会覆盖旧版本')}</div>
+          <div class="form-hint">2. ${t('请填写新的版本号，建议语义化版本')}</div>
+          <div class="form-hint">${t('当前文件')}: ${safePath}</div>
+        </div>
         <form id="helm-version-form">
           <div class="form-grid">
             <div class="form-row">
-              <label>${t('Chart 版本号 *')}</label>
+              <label>${t('Chart 版本号')}</label>
               <input id="helm-new-version" type="text" placeholder="v1.2.3" required />
             </div>
             <div class="form-row">
@@ -4953,6 +6013,15 @@ function formatDateTime(value) {
   return date.toLocaleString();
 }
 
+function formatChartTime(tsMs, rangeMs) {
+  const date = new Date(tsMs);
+  if (Number.isNaN(date.getTime())) return '';
+  if (rangeMs > 36 * 60 * 60 * 1000) {
+    return `${date.getMonth() + 1}-${String(date.getDate()).padStart(2, '0')} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+  }
+  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
 function formatPercent(value) {
   if (value === null || value === undefined || Number.isNaN(value)) return '-';
   return `${value.toFixed(1)}%`;
@@ -5034,6 +6103,44 @@ function downloadText(filename, text) {
   URL.revokeObjectURL(url);
 }
 
+function getSelectionTextWithin(container) {
+  if (!container || !window.getSelection) return '';
+  const selection = window.getSelection();
+  if (!selection || selection.toString().length === 0) return '';
+  const anchor = selection.anchorNode;
+  const focus = selection.focusNode;
+  if (!anchor || !focus) return '';
+  if (!container.contains(anchor) || !container.contains(focus)) return '';
+  return selection.toString();
+}
+
+async function copyTextToClipboard(text) {
+  if (!text) return false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch (err) {
+    // fallback
+  }
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.setAttribute('readonly', '');
+  textarea.style.position = 'fixed';
+  textarea.style.top = '-9999px';
+  document.body.appendChild(textarea);
+  textarea.select();
+  let ok = false;
+  try {
+    ok = document.execCommand('copy');
+  } catch (err) {
+    ok = false;
+  }
+  document.body.removeChild(textarea);
+  return ok;
+}
+
 function csvEscape(value) {
   const raw = value === null || value === undefined ? '' : String(value);
   const escaped = raw.replace(/\"/g, '\"\"');
@@ -5051,7 +6158,7 @@ function downloadCSV(filename, headers, rows) {
   rows.forEach(row => {
     lines.push(row.map(csvEscape).join(','));
   });
-  downloadText(filename, lines.join('\n'));
+  downloadText(filename, `\uFEFF${lines.join('\n')}`);
 }
 
 function downloadCSVWithMeta(filename, headers, rows, meta) {
@@ -5066,7 +6173,7 @@ function downloadCSVWithMeta(filename, headers, rows, meta) {
   rows.forEach(row => {
     lines.push(row.map(csvEscape).join(','));
   });
-  downloadText(filename, lines.join('\n'));
+  downloadText(filename, `\uFEFF${lines.join('\n')}`);
 }
 
 function getExportMeta() {
@@ -5271,6 +6378,15 @@ function promRangeValues(resp) {
   return values.map(entry => Number.parseFloat(entry[1]));
 }
 
+function promRangePoints(resp) {
+  const result = resp?.data?.result;
+  if (!Array.isArray(result) || result.length === 0) return { values: [], times: [] };
+  const entries = result[0]?.values || [];
+  const times = entries.map(entry => Number(entry[0]) * 1000);
+  const values = entries.map(entry => Number.parseFloat(entry[1]));
+  return { values, times };
+}
+
 function severityBadge(level) {
   const normalized = (level || '').toLowerCase();
   if (normalized === 'critical' || normalized === 'p1') return badge('Error', level);
@@ -5289,6 +6405,9 @@ function normalizeSeverity(level) {
 
 function alertStatusBadge(status) {
   const normalized = (status || '').toLowerCase();
+  if (normalized === 'pending') return badge('Warning', t('等待中'));
+  if (normalized === 'active') return badge('Error', t('触发中'));
+  if (normalized === 'suppressed') return badge('Warning', t('静默中'));
   if (normalized === 'firing') return badge('Error', t('触发中'));
   if (normalized === 'acked') return badge('Info', t('已确认'));
   if (normalized === 'resolved') return badge('Ready', t('已恢复'));
@@ -5313,7 +6432,8 @@ function renderSparkline(values) {
   const min = Math.min(...values);
   const range = max - min || 1;
   const step = width / Math.max(values.length - 1, 1);
-  const points = values.map((v, i) => {
+  const sanitized = values.map(v => (Number.isFinite(v) ? v : min));
+  const points = sanitized.map((v, i) => {
     const x = i * step;
     const y = height - ((v - min) / range) * height;
     return `${x.toFixed(1)},${y.toFixed(1)}`;
@@ -5325,16 +6445,59 @@ function renderLineChart(values, options = {}) {
   if (!values || values.length === 0) return `<div class="kv-empty">${t('暂无数据')}</div>`;
   const width = options.width || 520;
   const height = options.height || 160;
-  const max = Math.max(...values);
-  const min = Math.min(...values);
+  const padding = options.padding || 24;
+  const numeric = values.filter(v => Number.isFinite(v));
+  if (numeric.length === 0) return `<div class="kv-empty">${t('暂无数据')}</div>`;
+  const max = Math.max(...numeric);
+  const min = Math.min(...numeric);
   const range = max - min || 1;
-  const step = width / Math.max(values.length - 1, 1);
-  const points = values.map((v, i) => {
-    const x = i * step;
-    const y = height - ((v - min) / range) * height;
+  const innerWidth = Math.max(10, width - padding * 2);
+  const innerHeight = Math.max(10, height - padding * 2);
+  const step = innerWidth / Math.max(values.length - 1, 1);
+  const sanitized = values.map(v => (Number.isFinite(v) ? v : min));
+  const points = sanitized.map((v, i) => {
+    const x = padding + i * step;
+    const y = padding + (innerHeight - ((v - min) / range) * innerHeight);
     return `${x.toFixed(1)},${y.toFixed(1)}`;
   }).join(' ');
-  return `<svg class="sparkline sparkline-large" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none"><polyline points="${points}"></polyline></svg>`;
+  const xLabel = options.xLabel || '';
+  const yLabel = options.yLabel || '';
+  const yFormatter = options.formatY || formatNumber;
+  const yTicks = `
+    <div class="chart-ticks-y">
+      <span>${yFormatter(max)}</span>
+      <span>${yFormatter(min)}</span>
+    </div>
+  `;
+  let xTicks = '';
+  const times = options.timestamps || [];
+  if (Array.isArray(times) && times.length > 1) {
+    const start = times[0];
+    const end = times[times.length - 1];
+    const mid = times[Math.floor(times.length / 2)];
+    const rangeMs = end - start;
+    xTicks = `
+      <div class="chart-ticks-x">
+        <span>${formatChartTime(start, rangeMs)}</span>
+        <span>${formatChartTime(mid, rangeMs)}</span>
+        <span>${formatChartTime(end, rangeMs)}</span>
+      </div>
+    `;
+  }
+  return `
+    <div class="chart-with-axes">
+      <div class="chart-axis-y">${yLabel}</div>
+      <div class="chart-area">
+        <svg class="sparkline sparkline-large" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none">
+          <line class="chart-axis-line" x1="${padding}" y1="${padding}" x2="${padding}" y2="${padding + innerHeight}"></line>
+          <line class="chart-axis-line" x1="${padding}" y1="${padding + innerHeight}" x2="${padding + innerWidth}" y2="${padding + innerHeight}"></line>
+          <polyline points="${points}"></polyline>
+        </svg>
+        ${yTicks}
+      </div>
+      <div class="chart-axis-x">${xLabel}${xTicks}</div>
+    </div>
+  `;
 }
 
 async function fetchMonitoringSources() {
@@ -5352,6 +6515,7 @@ function renderMonitoring() {
     ['overview', '监控概览'],
     ['nodes', '服务器监控'],
     ['services', '服务监控'],
+    ['custom', '自定义面板'],
     ['rules', '告警规则'],
     ['alerts', '告警管理'],
     ['channels', '告警媒介'],
@@ -5380,6 +6544,7 @@ async function renderMonitoringPanel(tab) {
   if (tab === 'alerts') return renderMonitoringAlerts();
   if (tab === 'services') return renderMonitoringServices();
   if (tab === 'channels') return renderMonitoringChannels();
+  if (tab === 'custom') return renderMonitoringCustom();
   return renderMonitoringOverview();
 }
 
@@ -5411,12 +6576,18 @@ async function renderMonitoringOverview() {
     const storage = storageRes ? promScalarValue(storageRes) : null;
     const errRate = errRes ? promScalarValue(errRes) : null;
     const p95 = p95Res ? promScalarValue(p95Res) : null;
-    const cpuSeries = cpuRange ? promRangeValues(cpuRange) : [];
-    const memSeries = memRange ? promRangeValues(memRange) : [];
-    const storageSeries = storageRange ? promRangeValues(storageRange) : [];
-    const errSeries = errRange ? promRangeValues(errRange) : [];
-    const qpsSeries = qpsRange ? promRangeValues(qpsRange) : [];
-    const p95Series = p95Range ? promRangeValues(p95Range) : [];
+    const cpuPoints = cpuRange ? promRangePoints(cpuRange) : { values: [], times: [] };
+    const memPoints = memRange ? promRangePoints(memRange) : { values: [], times: [] };
+    const storagePoints = storageRange ? promRangePoints(storageRange) : { values: [], times: [] };
+    const errPoints = errRange ? promRangePoints(errRange) : { values: [], times: [] };
+    const qpsPoints = qpsRange ? promRangePoints(qpsRange) : { values: [], times: [] };
+    const p95Points = p95Range ? promRangePoints(p95Range) : { values: [], times: [] };
+    const cpuSeries = cpuPoints.values;
+    const memSeries = memPoints.values;
+    const storageSeries = storagePoints.values;
+    const errSeries = errPoints.values;
+    const qpsSeries = qpsPoints.values;
+    const p95Series = p95Points.values;
     const alertItems = alertsRes.items || [];
     const alertCount = alertItems.length;
     const upMap = promVectorMap(upVec, 'instance');
@@ -5472,23 +6643,23 @@ async function renderMonitoringOverview() {
       <div class="card-grid" style="margin-top:16px;">
         <div class="card">
           <h4>${t('CPU 使用趋势')}</h4>
-          ${renderLineChart(cpuSeries)}
+          ${renderLineChart(cpuSeries, { xLabel: t('时间'), yLabel: t('使用率'), timestamps: cpuPoints.times, formatY: formatPercent })}
         </div>
         <div class="card">
           <h4>${t('内存使用趋势')}</h4>
-          ${renderLineChart(memSeries)}
+          ${renderLineChart(memSeries, { xLabel: t('时间'), yLabel: t('使用率'), timestamps: memPoints.times, formatY: formatPercent })}
         </div>
         <div class="card">
           <h4>${t('5xx 错误率趋势')}</h4>
-          ${renderLineChart(errSeries)}
+          ${renderLineChart(errSeries, { xLabel: t('时间'), yLabel: t('使用率'), timestamps: errPoints.times, formatY: formatPercent })}
         </div>
         <div class="card">
           <h4>${t('P95 延迟趋势')}</h4>
-          ${renderLineChart(p95Series)}
+          ${renderLineChart(p95Series, { xLabel: t('时间'), yLabel: t('使用率'), timestamps: p95Points.times, formatY: formatNumber })}
         </div>
         <div class="card">
           <h4>${t('QPS 趋势')}</h4>
-          ${renderLineChart(qpsSeries)}
+          ${renderLineChart(qpsSeries, { xLabel: t('时间'), yLabel: t('使用率'), timestamps: qpsPoints.times, formatY: formatNumber })}
         </div>
       </div>
     `;
@@ -6057,7 +7228,7 @@ async function renderMonitoringGrafana() {
       item.title || '-',
       item.folderTitle || '-',
       (item.tags || []).join(', ') || '-',
-      `<button class="button" data-action="grafana-open" data-uid="${item.uid}">${t('查看')}</button>`
+      `<button class="button" data-action="grafana-open" data-uid="${item.uid}" data-url="${item.url || ''}">${t('查看')}</button>`
     ]));
     const table = rows.length
       ? renderTableWithIcons(['', t('名称'), t('文件夹'), 'Tags', t('操作')], rows)
@@ -6106,14 +7277,19 @@ async function renderMonitoringGrafana() {
       varEntries.forEach(([key, value]) => {
         if (value) params.set(`var-${key}`, value);
       });
+      const selected = items.find(item => item.uid === state.monitoring.grafanaUid);
+      let dashboardPath = state.monitoring.grafanaPath || selected?.url || `/d/${state.monitoring.grafanaUid}`;
+      if (!dashboardPath.startsWith('/')) {
+        dashboardPath = `/${dashboardPath}`;
+      }
       if (state.monitoring.grafanaProxy) {
-        iframeUrl = `${API_BASE}/monitoring/grafana/proxy/d/${state.monitoring.grafanaUid}?${params.toString()}`;
+        iframeUrl = `${API_BASE}/monitoring/grafana/proxy${dashboardPath}?${params.toString()}`;
       } else {
-        iframeUrl = `${base}/d/${state.monitoring.grafanaUid}?${params.toString()}`;
+        iframeUrl = `${base}${dashboardPath}?${params.toString()}`;
       }
     }
     const embed = `
-      <div class="card" style="margin-top:16px;">
+      <div class="card" id="grafana-embed" style="margin-top:16px;">
         <h4>Grafana</h4>
         ${iframeUrl ? `<iframe class="grafana-frame" src="${iframeUrl}" loading="lazy"></iframe>` : `<div class="kv-empty">${t('请选择一个 Dashboard')}</div>`}
       </div>
@@ -6122,6 +7298,8 @@ async function renderMonitoringGrafana() {
     content.querySelectorAll('button[data-action="grafana-open"]').forEach(btn => {
       btn.addEventListener('click', () => {
         state.monitoring.grafanaUid = btn.dataset.uid;
+        state.monitoring.grafanaPath = btn.dataset.url || '';
+        state.monitoring.grafanaScroll = true;
         renderMonitoringGrafana();
       });
     });
@@ -6181,6 +7359,10 @@ async function renderMonitoringGrafana() {
         };
         renderMonitoringGrafana();
       });
+    }
+    if (state.monitoring.grafanaScroll) {
+      state.monitoring.grafanaScroll = false;
+      document.getElementById('grafana-embed')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   } catch (err) {
     panel.innerHTML = `<div class="card">${t('加载失败')}: ${err.message}</div>`;
@@ -7283,9 +8465,12 @@ async function renderMonitoringServices() {
     const pods = podsResp.items || [];
     const cpuMap = promVectorMap(cpuVec, 'pod');
     const memMap = promVectorMap(memVec, 'pod');
-    const qpsSeries = qpsRange ? promRangeValues(qpsRange) : [];
-    const errSeries = errRange ? promRangeValues(errRange) : [];
-    const p95Series = p95Range ? promRangeValues(p95Range) : [];
+    const qpsPoints = qpsRange ? promRangePoints(qpsRange) : { values: [], times: [] };
+    const errPoints = errRange ? promRangePoints(errRange) : { values: [], times: [] };
+    const p95Points = p95Range ? promRangePoints(p95Range) : { values: [], times: [] };
+    const qpsSeries = qpsPoints.values;
+    const errSeries = errPoints.values;
+    const p95Series = p95Points.values;
 
     let workloads = [];
     let workloadTypes = [];
@@ -7412,6 +8597,23 @@ async function renderMonitoringServices() {
           <div class="stat-title">P95</div>
           <div class="stat">${formatNumber(p95Series[p95Series.length - 1])}s</div>
           ${renderSparkline(p95Series)}
+        </div>
+      </div>
+    `;
+
+    const trends = `
+      <div class="card-grid" style="margin-top:16px;">
+        <div class="card">
+          <h4>QPS ${t('趋势')}</h4>
+          ${renderLineChart(qpsSeries, { xLabel: t('时间'), yLabel: t('使用率'), timestamps: qpsPoints.times, formatY: formatNumber })}
+        </div>
+        <div class="card">
+          <h4>5xx ${t('趋势')}</h4>
+          ${renderLineChart(errSeries, { xLabel: t('时间'), yLabel: t('使用率'), timestamps: errPoints.times, formatY: formatPercent })}
+        </div>
+        <div class="card">
+          <h4>P95 ${t('趋势')}</h4>
+          ${renderLineChart(p95Series, { xLabel: t('时间'), yLabel: t('使用率'), timestamps: p95Points.times, formatY: formatNumber })}
         </div>
       </div>
     `;
@@ -7578,7 +8780,7 @@ async function renderMonitoringServices() {
     const compareCard = (view === 'services' && compareEnabled)
       ? `<div class="card" style="margin-top:16px;"><h4>${t('对比视图')} · ${compareMetric.toUpperCase()} · ${compareService || '-'}</h4>${renderMultiSparkline(compareSeriesMap, { id: 'service-compare-chart' })}</div>`
       : '';
-    panel.innerHTML = `${toolbar}${cards}${compareCard}<div class="card" style="margin-top:16px;"><h4>${tableTitle}</h4>${table}</div>`;
+    panel.innerHTML = `${toolbar}${cards}${trends}${compareCard}<div class="card" style="margin-top:16px;"><h4>${tableTitle}</h4>${table}</div>`;
 
     document.getElementById('monitoring-service-namespace').addEventListener('change', (e) => {
       state.monitoring.namespace = e.target.value;
@@ -7651,6 +8853,139 @@ async function renderMonitoringServices() {
   }
 }
 
+function openMonitoringCustomPanelModal(panel = null) {
+  const isEdit = !!panel;
+  const ranges = ['15m', '1h', '6h', '24h', '7d'];
+  const defaultRange = panel?.range || state.monitoring.range || '1h';
+  openModal(isEdit ? t('编辑面板') : t('新增面板'), `
+    <form id="monitoring-custom-form">
+      <div class="form-grid">
+        <div class="form-row">
+          <label>${t('面板名称')}</label>
+          <input id="custom-panel-name" type="text" value="${panel?.name || ''}" placeholder="CPU 使用率" required />
+        </div>
+        <div class="form-row span-full">
+          <label>${t('查询语句')}</label>
+          <input id="custom-panel-query" type="text" value="${panel?.query || ''}" placeholder="sum(rate(container_cpu_usage_seconds_total[5m]))" required />
+        </div>
+        <div class="form-row">
+          <label>${t('时间范围')}</label>
+          <select id="custom-panel-range">
+            ${ranges.map(opt => `<option value="${opt}" ${opt === defaultRange ? 'selected' : ''}>${opt}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+      <div class="form-actions">
+        <button class="button" type="button" id="custom-panel-cancel">${t('取消')}</button>
+        <button class="button primary" type="submit">${t('保存')}</button>
+      </div>
+    </form>
+  `, true, null, '📈', t('自定义面板'));
+
+  document.getElementById('custom-panel-cancel').addEventListener('click', closeModal);
+  const form = document.getElementById('monitoring-custom-form');
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = (document.getElementById('custom-panel-name').value || '').trim();
+    const query = (document.getElementById('custom-panel-query').value || '').trim();
+    const range = document.getElementById('custom-panel-range').value || '1h';
+    if (!name || !query) {
+      openModal(t('保存失败'), t('名称必填'));
+      return;
+    }
+    const panels = state.monitoring.customPanels && state.monitoring.customPanels.length
+      ? state.monitoring.customPanels
+      : loadCustomPanels();
+    if (isEdit) {
+      const idx = panels.findIndex(p => p.id === panel.id);
+      if (idx >= 0) {
+        panels[idx] = { ...panels[idx], name, query, range };
+      }
+    } else {
+      panels.push({
+        id: `panel-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
+        name,
+        query,
+        range
+      });
+    }
+    state.monitoring.customPanels = panels;
+    saveCustomPanels(panels);
+    closeModal();
+    renderMonitoringCustom();
+  });
+}
+
+async function renderMonitoringCustom() {
+  const panel = document.getElementById('monitoring-panel');
+  panel.innerHTML = `<div class="card">${t('加载中')}...</div>`;
+  const panels = (state.monitoring.customPanels && state.monitoring.customPanels.length)
+    ? state.monitoring.customPanels
+    : loadCustomPanels();
+  state.monitoring.customPanels = panels;
+  const toolbar = `
+    <div class="toolbar">
+      <button class="button primary" id="monitoring-custom-add">${t('新增面板')}</button>
+    </div>
+  `;
+  if (!panels.length) {
+    panel.innerHTML = `${toolbar}<div class="card">${t('暂无面板')}</div>`;
+    const addBtn = document.getElementById('monitoring-custom-add');
+    if (addBtn) addBtn.addEventListener('click', () => openMonitoringCustomPanelModal());
+    return;
+  }
+
+  const queries = panels.map(p => {
+    const range = p.range || state.monitoring.range || '1h';
+    return fetchJSON(`/monitoring/metrics?query=${encodeURIComponent(p.query)}&range=${encodeURIComponent(range)}&step=60s`).catch(() => null);
+  });
+  const results = await Promise.all(queries);
+  const cards = panels.map((p, idx) => {
+    const series = results[idx] ? promRangeValues(results[idx]) : [];
+    const latest = series.length ? series[series.length - 1] : null;
+    const header = `
+      <div class="stat-header">
+        <div>
+          <div class="stat-title">${escapeHTML(p.name)}</div>
+          <div class="mono">${escapeHTML(p.query)}</div>
+        </div>
+        ${buildActionMenu([
+          { label: t('编辑'), action: 'custom-edit', attrs: { id: p.id } },
+          { label: t('删除'), action: 'custom-delete', attrs: { id: p.id } }
+        ])}
+      </div>
+    `;
+    const value = latest === null ? '-' : formatNumber(latest);
+    return `
+      <div class="card">
+        ${header}
+        <div class="stat" style="margin-top:6px;">${value}</div>
+        ${renderLineChart(series, { xLabel: t('时间'), yLabel: t('使用率') })}
+      </div>
+    `;
+  }).join('');
+
+  panel.innerHTML = `${toolbar}<div class="card-grid" style="margin-top:12px;">${cards}</div>`;
+  const addBtn = document.getElementById('monitoring-custom-add');
+  if (addBtn) addBtn.addEventListener('click', () => openMonitoringCustomPanelModal());
+  panel.querySelectorAll('button[data-action="custom-edit"]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const panelItem = panels.find(p => p.id === btn.dataset.id);
+      if (panelItem) openMonitoringCustomPanelModal(panelItem);
+    });
+  });
+  panel.querySelectorAll('button[data-action="custom-delete"]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const panelItem = panels.find(p => p.id === btn.dataset.id);
+      if (panelItem && !confirm(`${t('确认删除')} ${panelItem.name} ?`)) return;
+      const next = panels.filter(p => p.id !== btn.dataset.id);
+      state.monitoring.customPanels = next;
+      saveCustomPanels(next);
+      renderMonitoringCustom();
+    });
+  });
+}
+
 async function renderMonitoringChannels() {
   const panel = document.getElementById('monitoring-panel');
   panel.innerHTML = `<div class="card">${t('加载中')}...</div>`;
@@ -7694,7 +9029,7 @@ async function renderMonitoringChannels() {
       const exportBtn = document.getElementById('monitoring-channel-export');
       if (exportBtn) exportBtn.addEventListener('click', async () => {
         try {
-          const resp = await fetch(`${API_BASE}/monitoring/alerts/channels/export`);
+          const resp = await request('/monitoring/alerts/channels/export');
           if (!resp.ok) throw new Error(await resp.text());
           const text = await resp.text();
           downloadText('alertmanager-kubevis.yaml', text);

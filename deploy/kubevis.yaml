@@ -56,7 +56,7 @@ metadata:
 rules:
   - apiGroups: [""]
     # 核心资源：pods、services、configmaps、secrets、events、nodes、namespaces
-    resources: ["pods", "pods/log", "pods/exec", "services", "configmaps", "secrets", "events", "nodes", "namespaces"]
+    resources: ["pods", "pods/log", "pods/exec", "services", "configmaps", "secrets", "events", "nodes", "namespaces", "persistentvolumeclaims", "persistentvolumes", "serviceaccounts"]
     # 允许的动作：查看/监听/创建/更新/删除
     verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
   - apiGroups: ["apps"]
@@ -65,7 +65,7 @@ rules:
     verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
   - apiGroups: ["networking.k8s.io"]
     # Ingress 资源
-    resources: ["ingresses"]
+    resources: ["ingresses", "ingressclasses"]
     verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
   - apiGroups: ["policy"]
     # 驱逐（Drain）时使用的 Eviction 资源
