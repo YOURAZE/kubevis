@@ -30,6 +30,9 @@ type PodItem struct {
 	Total     int32  `json:"total"`
 	Restarts  int32  `json:"restarts"`
 	Age       string `json:"age"`
+	Labels    map[string]string `json:"labels,omitempty"`
+	OwnerKind string            `json:"owner_kind,omitempty"`
+	OwnerName string            `json:"owner_name,omitempty"`
 }
 
 type PodDetail struct {
@@ -85,6 +88,9 @@ func (s *Server) handlePods(w http.ResponseWriter, r *http.Request) {
 			Total:     total,
 			Restarts:  totalRestarts(pod.Status.ContainerStatuses),
 			Age:       durationSince(pod.CreationTimestamp.Time),
+			Labels:    pod.Labels,
+			OwnerKind: ownerKind(pod),
+			OwnerName: ownerName(pod),
 		})
 	}
 
@@ -430,4 +436,48 @@ func parseExecCommand(r *http.Request) []string {
 		return strings.Fields(cmd)
 	}
 	return nil
+}
+
+func ownerKind(pod corev1.Pod) string {
+	if len(pod.OwnerReferences) == 0 {
+		return "Pod"
+	}
+	owner := pod.OwnerReferences[0]
+	if owner.Kind == "ReplicaSet" {
+		if _, ok := inferDeploymentName(owner.Name); ok {
+			return "Deployment"
+		}
+	}
+	return owner.Kind
+}
+
+func ownerName(pod corev1.Pod) string {
+	if len(pod.OwnerReferences) == 0 {
+		return pod.Name
+	}
+	owner := pod.OwnerReferences[0]
+	if owner.Kind == "ReplicaSet" {
+		if name, ok := inferDeploymentName(owner.Name); ok {
+			return name
+		}
+	}
+	return owner.Name
+}
+
+func inferDeploymentName(replicaSet string) (string, bool) {
+	idx := strings.LastIndex(replicaSet, "-")
+	if idx <= 0 || idx == len(replicaSet)-1 {
+		return "", false
+	}
+	suffix := replicaSet[idx+1:]
+	if len(suffix) < 9 || len(suffix) > 10 {
+		return "", false
+	}
+	for _, r := range suffix {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			continue
+		}
+		return "", false
+	}
+	return replicaSet[:idx], true
 }

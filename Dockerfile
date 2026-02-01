@@ -12,7 +12,7 @@ COPY go.sum .
 RUN go mod download
 COPY . .
 RUN test -s go.sum || go mod download
-RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /out/kubevis ./cmd/kubevis
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /out/kubevis ./xuqiu/cmd/kubevis
 
 # Runtime stage
 FROM swr.cn-north-4.myhuaweicloud.com/ddn-k8s/gcr.io/distroless/static:nonroot

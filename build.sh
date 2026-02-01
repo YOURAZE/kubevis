@@ -9,4 +9,4 @@
 #Description：		The test script
 #Copyright (C): 	2026 All rights reserved
 #********************************************************************
-docker build -t kubevis:202601301818 ./
+docker build -t kubevis:202601311202 ./

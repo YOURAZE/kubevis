@@ -3,6 +3,9 @@ package server
 import (
 	"log"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/go-chi/chi/v5"
@@ -18,32 +21,42 @@ import (
 )
 
 type Options struct {
-	Addr          string
-	StaticDir     string
-	Clientset     *kubernetes.Clientset
-	MetricsClient *metrics.Clientset
-	RestConfig    *rest.Config
-	Audit         *audit.Logger
-	Helm          *helm.Manager
-	HelmStore     *helmstore.Store
-	ClustersFile  string
-	HelmRepoFile  string
-	HelmCache     string
-	HelmChartsDir string
+	Addr                     string
+	StaticDir                string
+	Clientset                *kubernetes.Clientset
+	MetricsClient            *metrics.Clientset
+	RestConfig               *rest.Config
+	Audit                    *audit.Logger
+	Helm                     *helm.Manager
+	HelmStore                *helmstore.Store
+	ClustersFile             string
+	HelmRepoFile             string
+	HelmCache                string
+	HelmChartsDir            string
+	MonitoringSourcesFile    string
+	MonitoringAlertsFile     string
+	MonitoringChannelsFile   string
+	MonitoringRulesFile      string
+	MonitoringRulesNamespace string
 }
 
 type Server struct {
-	addr           string
-	staticDir      string
-	audit          *audit.Logger
-	helmStore      *helmstore.Store
-	clusterStore   *clusterStore
-	clusterMu      sync.RWMutex
-	clusters       map[string]*clusterClients
-	currentCluster string
-	helmRepoFile   string
-	helmCache      string
-	helmChartsDir  string
+	addr                     string
+	staticDir                string
+	audit                    *audit.Logger
+	helmStore                *helmstore.Store
+	clusterStore             *clusterStore
+	monitoringStore          *monitoringStore
+	alertStore               *alertStore
+	channelStore             *alertChannelStore
+	ruleStore                *alertRuleStore
+	monitoringRulesNamespace string
+	clusterMu                sync.RWMutex
+	clusters                 map[string]*clusterClients
+	currentCluster           string
+	helmRepoFile             string
+	helmCache                string
+	helmChartsDir            string
 }
 
 func New(opts Options) *Server {
@@ -58,16 +71,21 @@ func New(opts Options) *Server {
 		"default": defaultCluster,
 	}
 	return &Server{
-		addr:           opts.Addr,
-		staticDir:      opts.StaticDir,
-		audit:          opts.Audit,
-		helmStore:      opts.HelmStore,
-		clusterStore:   newClusterStore(opts.ClustersFile),
-		clusters:       clusters,
-		currentCluster: "default",
-		helmRepoFile:   opts.HelmRepoFile,
-		helmCache:      opts.HelmCache,
-		helmChartsDir:  opts.HelmChartsDir,
+		addr:                     opts.Addr,
+		staticDir:                opts.StaticDir,
+		audit:                    opts.Audit,
+		helmStore:                opts.HelmStore,
+		clusterStore:             newClusterStore(opts.ClustersFile),
+		monitoringStore:          newMonitoringStore(opts.MonitoringSourcesFile),
+		alertStore:               newAlertStore(opts.MonitoringAlertsFile),
+		channelStore:             newAlertChannelStore(opts.MonitoringChannelsFile),
+		ruleStore:                newAlertRuleStore(opts.MonitoringRulesFile),
+		monitoringRulesNamespace: normalizeMonitoringRulesNamespace(opts.MonitoringRulesNamespace),
+		clusters:                 clusters,
+		currentCluster:           "default",
+		helmRepoFile:             opts.HelmRepoFile,
+		helmCache:                opts.HelmCache,
+		helmChartsDir:            opts.HelmChartsDir,
 	}
 }
 
@@ -158,13 +176,74 @@ func (s *Server) Routes() http.Handler {
 
 		r.Get("/metrics/workloads", s.handleWorkloadMetrics)
 		r.Get("/metrics/pods/{ns}/{name}", s.handlePodMetrics)
+
+		r.Get("/monitoring/sources", s.handleMonitoringSources)
+		r.Post("/monitoring/sources", s.handleMonitoringSourceCreate)
+		r.Put("/monitoring/sources/{id}", s.handleMonitoringSourceUpdate)
+		r.Delete("/monitoring/sources/{id}", s.handleMonitoringSourceDelete)
+		r.Post("/monitoring/sources/{id}/check", s.handleMonitoringSourceCheck)
+
+		r.Get("/monitoring/metrics", s.handleMonitoringMetrics)
+		r.Get("/monitoring/alerts/active", s.handleMonitoringAlerts)
+		r.Post("/monitoring/alerts/{id}/ack", s.handleMonitoringAlertAck)
+		r.Post("/monitoring/alerts/{id}/resolve", s.handleMonitoringAlertResolve)
+		r.Post("/monitoring/alerts/{id}/silence", s.handleMonitoringAlertSilence)
+		r.Post("/monitoring/alerts/{id}/assign", s.handleMonitoringAlertAssign)
+		r.Post("/monitoring/alerts/{id}/note", s.handleMonitoringAlertNote)
+		r.Get("/monitoring/alerts/rules", s.handleMonitoringAlertRules)
+		r.Post("/monitoring/alerts/rules", s.handleMonitoringAlertRuleCreate)
+		r.Put("/monitoring/alerts/rules/{id}", s.handleMonitoringAlertRuleUpdate)
+		r.Delete("/monitoring/alerts/rules/{id}", s.handleMonitoringAlertRuleDelete)
+		r.Get("/monitoring/alerts/channels", s.handleMonitoringAlertChannels)
+		r.Post("/monitoring/alerts/channels", s.handleMonitoringAlertChannelCreate)
+		r.Put("/monitoring/alerts/channels/{id}", s.handleMonitoringAlertChannelUpdate)
+		r.Delete("/monitoring/alerts/channels/{id}", s.handleMonitoringAlertChannelDelete)
+		r.Get("/monitoring/alerts/channels/export", s.handleMonitoringAlertChannelExport)
+		r.Post("/monitoring/alerts/channels/{id}/test", s.handleMonitoringAlertChannelTest)
+
+		r.Get("/monitoring/grafana/dashboards", s.handleMonitoringGrafanaDashboards)
+		r.Get("/monitoring/grafana/dashboards/{uid}", s.handleMonitoringGrafanaDashboard)
+		r.Get("/monitoring/grafana/proxy/{path:.*}", s.handleMonitoringGrafanaProxy)
 	})
 
 	if s.staticDir != "" {
-		fs := http.FileServer(http.Dir(s.staticDir))
-		r.Handle("/*", fs)
-		log.Printf("serving static files from %s", s.staticDir)
+		if info, err := os.Stat(s.staticDir); err == nil && info.IsDir() {
+			r.Handle("/*", spaFileServer(s.staticDir))
+			log.Printf("serving static files from %s", s.staticDir)
+		} else {
+			log.Printf("static dir %s not found, skip static file server", s.staticDir)
+		}
 	}
 
 	return r
+}
+
+func spaFileServer(staticDir string) http.Handler {
+	fs := http.FileServer(http.Dir(staticDir))
+	indexPath := filepath.Join(staticDir, "index.html")
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			fs.ServeHTTP(w, r)
+			return
+		}
+		path := filepath.Clean(r.URL.Path)
+		if path == "/" {
+			http.ServeFile(w, r, indexPath)
+			return
+		}
+		fullPath := filepath.Join(staticDir, path)
+		if info, err := os.Stat(fullPath); err == nil && !info.IsDir() {
+			fs.ServeHTTP(w, r)
+			return
+		}
+		http.ServeFile(w, r, indexPath)
+	})
+}
+
+func normalizeMonitoringRulesNamespace(value string) string {
+	trimmed := strings.TrimSpace(value)
+	if trimmed == "" {
+		return "monitoring"
+	}
+	return trimmed
 }

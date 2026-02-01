@@ -1,0 +1,49 @@
+# Alertmanager routing template for KubeVis channel binding
+# - This file is an example. Replace placeholders with real receivers.
+# - KubeVis writes label "kubevis_channels" with comma-separated channel IDs.
+# - Use match_re to route by channel id.
+
+global:
+  resolve_timeout: 5m
+
+route:
+  group_by: ['alertname', 'namespace']
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 2h
+  receiver: 'default'
+  routes:
+    - match_re:
+        kubevis_channels: '.*<CHANNEL_ID_EMAIL>.*'
+      receiver: 'receiver-email'
+    - match_re:
+        kubevis_channels: '.*<CHANNEL_ID_WEBHOOK>.*'
+      receiver: 'receiver-webhook'
+    - match_re:
+        kubevis_channels: '.*<CHANNEL_ID_IM>.*'
+      receiver: 'receiver-im'
+    - match_re:
+        kubevis_channels: '.*<CHANNEL_ID_SMS>.*'
+      receiver: 'receiver-sms'
+
+receivers:
+  - name: 'default'
+  - name: 'receiver-email'
+    email_configs:
+      - to: 'ops@example.com'
+        from: 'alertmanager@example.com'
+        smarthost: 'smtp.example.com:587'
+        auth_username: 'user'
+        auth_password: 'REPLACE_ME'
+        require_tls: true
+  - name: 'receiver-webhook'
+    webhook_configs:
+      - url: 'https://hooks.example.com/alert'
+  - name: 'receiver-im'
+    webhook_configs:
+      - url: 'https://im-webhook.example.com/alert'
+  - name: 'receiver-sms'
+    webhook_configs:
+      - url: 'https://sms-api.example.com/alert'
+
+# After updating, reload Alertmanager configuration according to your deployment method.

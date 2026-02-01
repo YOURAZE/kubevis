@@ -32,7 +32,49 @@ const state = {
     name: '',
     version: '',
     filePath: ''
-  }
+  },
+  monitoring: {
+    tab: 'overview',
+    range: '1h',
+    namespace: '',
+    serviceQuery: '',
+    serviceView: 'pods',
+    serviceCompare: {
+      enabled: false,
+      service: '',
+      metric: 'qps'
+    },
+    workloadType: '',
+    nodeQuery: '',
+    nodeStatus: '',
+    grafanaUid: '',
+    grafanaRange: '1h',
+    grafanaRefresh: '30s',
+    grafanaProxy: false,
+    grafanaVars: {
+      namespace: '',
+      service: '',
+      pod: '',
+      node: ''
+    },
+    grafanaFilter: {
+      query: '',
+      folder: '',
+      tag: ''
+    },
+    ruleFilter: {
+      channel: ''
+    },
+    ruleSelection: {},
+    alertFilters: {
+      severity: '',
+      status: '',
+      namespace: '',
+      service: '',
+      query: ''
+    }
+  },
+  version: ''
 };
 
 const API_BASE = '/api';
@@ -48,6 +90,7 @@ const I18N = {
     '服务/Ingress': 'Services/Ingress',
     '存储': 'Storage',
     'ConfigMap/Secret': 'ConfigMap/Secret',
+    '监控与告警': 'Monitoring & Alerts',
     'Helm 应用市场': 'Helm Marketplace',
     '用户管理': 'User Management',
     '单集群模式': 'Single Cluster',
@@ -60,6 +103,197 @@ const I18N = {
     '修改密码': 'Change Password',
     '用户:': 'User:',
     '未登录': 'Not logged in',
+    '监控概览': 'Monitoring Overview',
+    '服务器监控': 'Node Monitoring',
+    '服务监控': 'Service Monitoring',
+    '监控指标': 'Monitoring Metrics',
+    '监控指标加载失败': 'Monitoring metrics load failed',
+    '时间范围': 'Time Range',
+    '刷新频率': 'Refresh Interval',
+    'Grafana 变量': 'Grafana Variables',
+    '代理模式': 'Proxy Mode',
+    '使用代理': 'Use Proxy',
+    '打开 Grafana': 'Open Grafana',
+    '服务': 'Service',
+    'Pod': 'Pod',
+    '应用': 'Apply',
+    '磁盘使用': 'Disk Usage',
+    '存储使用': 'Storage Usage',
+    '网络接收': 'Network RX',
+    '网络发送': 'Network TX',
+    '磁盘 I/O': 'Disk I/O',
+    '节点在线': 'Nodes Online',
+    '压力节点': 'Pressure Nodes',
+    '活跃告警': 'Active Alerts',
+    '关联资源': 'Resource',
+    '命名空间': 'Namespace',
+    '触发次数': 'Trigger Count',
+    '最近触发': 'Last Triggered',
+    '持续时长': 'Duration',
+    '节点关键词': 'Node keyword',
+    '目标/收件人': 'Target/Recipient',
+    '标签': 'Tags',
+    '查看': 'View',
+    '通知媒介': 'Channels',
+    '未绑定': 'Unbound',
+    '绑定媒介': 'Bind Channel',
+    '清空媒介': 'Clear Channel',
+    '批量绑定媒介': 'Bind Channels',
+    '批量清空媒介': 'Clear Channels',
+    '应用到选中规则': 'Apply to selected rules',
+    '确认清空选中规则的媒介绑定？': 'Clear channels for selected rules?',
+    '确认清空该规则的媒介绑定？': 'Clear channels for this rule?',
+    '清空': 'Clear',
+    '测试发送': 'Send Test',
+    '测试目标': 'Test Target',
+    '测试收件人': 'Test Recipient',
+    '测试群/Webhook': 'Test Group/Webhook',
+    '可留空使用默认配置': 'Leave empty to use default config',
+    '发送测试': 'Send Test',
+    'CPU 使用趋势': 'CPU Trend',
+    '内存使用趋势': 'Memory Trend',
+    '5xx 错误率趋势': '5xx Error Trend',
+    'P95 延迟趋势': 'P95 Latency Trend',
+    'QPS 趋势': 'QPS Trend',
+    '导出映射 CSV': 'Export Mapping CSV',
+    '导出映射 JSON': 'Export Mapping JSON',
+    '导出 Alertmanager 配置': 'Export Alertmanager Config',
+    '命中媒介': 'Matched Channels',
+    '路由规则': 'Routing Rules',
+    '媒介名称': 'Channel Names',
+    'ID': 'ID',
+    '告警数': 'Alert Count',
+    '对比视图': 'Compare View',
+    '对比指标': 'Compare Metric',
+    '导出 CSV': 'Export CSV',
+    '导出 PNG': 'Export PNG',
+    '请选择服务': 'Select Service',
+    '工作负载类型': 'Workload Type',
+    '就绪': 'Ready',
+    '批量启用': 'Enable Selected',
+    '批量禁用': 'Disable Selected',
+    '批量删除': 'Delete Selected',
+    '清空选择': 'Clear Selection',
+    '全选': 'Select All',
+    '已选择': 'Selected',
+    '筛选': 'Filter',
+    '关键词': 'Keyword',
+    '全部': 'All',
+    '校验': 'Check',
+    '语法正确': 'Valid',
+    '语法错误': 'Invalid',
+    '结果类型': 'Result Type',
+    '序列数': 'Series',
+    '预览': 'Preview',
+    '请选择规则': 'Please select rules',
+    '确认删除选中规则？': 'Delete selected rules?',
+    '责任人': 'Owner',
+    '指派': 'Assign',
+    '指派给': 'Assign To',
+    '指派时间': 'Assigned At',
+    '处理记录': 'Activity',
+    '暂无记录': 'No activity',
+    '添加记录': 'Add Note',
+    '备注内容': 'Comment',
+    '责任人必填': 'Assignee is required',
+    '备注内容必填': 'Comment is required',
+    '记录': 'Note',
+    '告警规则': 'Alert Rules',
+    '告警管理': 'Alert Center',
+    '告警详情': 'Alert Detail',
+    '告警详情获取失败': 'Alert detail fetch failed',
+    '告警媒介': 'Alert Channels',
+    '数据源配置': 'Data Sources',
+    '连通性检测': 'Connectivity Check',
+    '新增数据源': 'Add Data Source',
+    '编辑数据源': 'Edit Data Source',
+    '保存': 'Save',
+    '取消': 'Cancel',
+    '状态': 'Status',
+    '触发中': 'Firing',
+    '已确认': 'Acked',
+    '静默中': 'Silenced',
+    '已恢复': 'Resolved',
+    '可用': 'Available',
+    '不可用': 'Unavailable',
+    '未知': 'Unknown',
+    '默认': 'Default',
+    '最近检测': 'Last Check',
+    '最近测试': 'Last Test',
+    '检测结果': 'Check Result',
+    '检测消息': 'Check Message',
+    '状态码': 'Status Code',
+    '版本': 'Version',
+    '当前用户': 'Current User',
+    '检测接口': 'Check Endpoint',
+    '检测时间': 'Checked At',
+    '更新时间': 'Updated At',
+    '操作': 'Actions',
+    '类型': 'Type',
+    'URL': 'URL',
+    '认证方式': 'Auth',
+    '超时时间(秒)': 'Timeout (s)',
+    '跳过 TLS 校验': 'Skip TLS Verify',
+    '检测': 'Check',
+    '删除': 'Delete',
+    '编辑': 'Edit',
+    '确认': 'Acknowledge',
+    '静默': 'Silence',
+    '关闭': 'Resolve',
+    '告警': 'Alerts',
+    '严重级别': 'Severity',
+    '开始时间': 'Starts At',
+    '结束时间': 'Ends At',
+    '指纹': 'Fingerprint',
+    '确认人': 'Acked By',
+    '确认时间': 'Acked At',
+    '关闭人': 'Closed By',
+    '关闭时间': 'Closed At',
+    '运行手册': 'Runbook',
+    '无数据源': 'No data source configured',
+    '未配置 Grafana 数据源': 'Grafana source not configured',
+    '未配置 Alertmanager 数据源': 'Alertmanager source not configured',
+    '未配置 Prometheus 数据源': 'Prometheus source not configured',
+    '加载中': 'Loading',
+    '暂无告警': 'No alerts',
+    '暂无数据': 'No data',
+    '未匹配到 Pod': 'No matching pods',
+    '节点': 'Node',
+    '节点列表': 'Nodes',
+    '文件夹': 'Folder',
+    '请选择一个 Dashboard': 'Select a dashboard',
+    '静默时长(分钟)': 'Silence (minutes)',
+    '备注': 'Comment',
+    '静默告警': 'Silence Alert',
+    '待接入': 'Pending',
+    '名称和 URL 为必填项': 'Name and URL are required',
+    '名称必填': 'Name is required',
+    '告警媒介': 'Alert Channels',
+    '新增媒介': 'Add Channel',
+    '编辑媒介': 'Edit Channel',
+    '启用': 'Enabled',
+    '禁用': 'Disabled',
+    '测试': 'Test',
+    '媒介类型': 'Channel Type',
+    '收件人': 'Recipients',
+    '测试成功': 'Test succeeded',
+    '表达式': 'Expression',
+    '持续时间': 'For',
+    '严重级别': 'Severity',
+    '范围': 'Scope',
+    '启用规则': 'Enable',
+    '禁用规则': 'Disable',
+    '新增规则': 'Add Rule',
+    '编辑规则': 'Edit Rule',
+    '规则名称必填': 'Rule name is required',
+    '表达式必填': 'Expression is required',
+    '模板': 'Template',
+    '自定义': 'Custom',
+    '节点 CPU 使用率 > 85%': 'Node CPU > 85%',
+    '节点内存使用率 > 90%': 'Node Memory > 90%',
+    'Pod 重启次数 > 3/5m': 'Pod Restarts > 3/5m',
+    '服务 5xx 错误率 > 5%': 'Service 5xx Rate > 5%',
+    'P95 延迟 > 0.8s': 'P95 Latency > 0.8s',
     '创建工作负载': 'Create Workload',
     '创建新的工作负载与服务配置': 'Create workload and optional Service',
     '表单': 'Form',
@@ -460,6 +694,7 @@ function applyStaticI18n() {
     services: '服务/Ingress',
     storage: '存储',
     config: 'ConfigMap/Secret',
+    monitoring: '监控与告警',
     helm: 'Helm 应用市场',
     users: '用户管理'
   };
@@ -502,6 +737,64 @@ function setActiveNav(view) {
   document.querySelectorAll('.nav-item').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.view === view);
   });
+}
+
+const ROUTE_MAP = {
+  dashboard: '/dashboard',
+  clusters: '/clusters',
+  nodes: '/nodes',
+  workloads: '/workloads',
+  pods: '/pods',
+  services: '/services',
+  storage: '/storage',
+  config: '/config',
+  monitoring: '/monitoring',
+  helm: '/helm',
+  users: '/users'
+};
+
+const MONITORING_TABS = new Set(['overview', 'nodes', 'services', 'rules', 'alerts', 'channels', 'grafana', 'sources']);
+
+function normalizePath(path) {
+  if (!path || path === '/') return '/';
+  return path.replace(/\/+$/, '') || '/';
+}
+
+function routeFromLocation() {
+  const path = normalizePath(window.location.pathname || '/');
+  if (path === '/') return { view: 'dashboard' };
+  if (path.startsWith('/monitoring')) {
+    const parts = path.split('/').filter(Boolean);
+    const tab = parts[1] && MONITORING_TABS.has(parts[1]) ? parts[1] : 'overview';
+    return { view: 'monitoring', tab };
+  }
+  const entry = Object.entries(ROUTE_MAP).find(([, value]) => value === path);
+  if (entry) return { view: entry[0] };
+  return { view: 'dashboard' };
+}
+
+function buildRoute(view, tab) {
+  if (view === 'monitoring') {
+    const nextTab = tab && MONITORING_TABS.has(tab) ? tab : (state.monitoring.tab || 'overview');
+    return `${ROUTE_MAP.monitoring}/${nextTab}`;
+  }
+  return ROUTE_MAP[view] || ROUTE_MAP.dashboard;
+}
+
+function applyRouteState(route) {
+  state.view = route.view;
+  if (route.view === 'monitoring') {
+    state.monitoring.tab = route.tab || state.monitoring.tab || 'overview';
+  }
+}
+
+function navigateTo(view, opts = {}) {
+  const tab = opts.tab;
+  applyRouteState({ view, tab });
+  const path = buildRoute(view, tab);
+  const method = opts.replace ? 'replaceState' : 'pushState';
+  window.history[method]({ view, tab }, '', path);
+  renderView(view);
 }
 
 function readAuth(storage) {
@@ -824,6 +1117,11 @@ function parseKeyValue(input) {
     if (key) out[key.trim()] = (value || '').trim();
   });
   return out;
+}
+
+function stringifyKeyValue(map) {
+  if (!map) return '';
+  return Object.entries(map).map(([k, v]) => `${k}=${v}`).join(', ');
 }
 
 function parseTaintsInput(input) {
@@ -1939,8 +2237,18 @@ async function showNodeDetail(node) {
         <h4>${t('Pod 列表')}</h4>
         ${podsTable}
       </div>
+      <div class="card" style="margin-top:12px;">
+        <button class="button" id="grafana-open-node">${t('打开 Grafana')}</button>
+      </div>
     `;
     openModal(`${t('节点详情')} ${node}`, detail, true);
+    const grafanaBtn = document.getElementById('grafana-open-node');
+    if (grafanaBtn) {
+      grafanaBtn.addEventListener('click', () => {
+        closeModal();
+        openGrafanaWithVars({ node });
+      });
+    }
   } catch (err) {
     openModal(t('节点详情加载失败'), err.message);
   }
@@ -2044,7 +2352,19 @@ async function openPodDetail(ns, name) {
       ['磁盘使用', `${data.storage_usage_mi} Mi`],
       ['节点', data.node]
     ]);
-    openModal(`${t('Pod 详情')} ${ns}/${name}`, body, true);
+    const footer = `
+      <div class="card" style="margin-top:12px;">
+        <button class="button" id="grafana-open-pod">${t('打开 Grafana')}</button>
+      </div>
+    `;
+    openModal(`${t('Pod 详情')} ${ns}/${name}`, `${body}${footer}`, true);
+    const grafanaBtn = document.getElementById('grafana-open-pod');
+    if (grafanaBtn) {
+      grafanaBtn.addEventListener('click', () => {
+        closeModal();
+        openGrafanaWithVars({ namespace: data.namespace, pod: data.name, node: data.node });
+      });
+    }
   } catch (err) {
     openModal(t('Pod 详情获取失败'), err.message);
   }
@@ -2710,14 +3030,109 @@ async function renderPods() {
 async function openServiceDetail(ns, name) {
   try {
     const data = await fetchJSON(`/services/${ns}/${name}`);
-    const body = renderInfoList([
+    const info = renderInfoList([
       ['名称', `${data.namespace}/${data.name}`],
       ['类型', data.type],
       ['ClusterIP', data.cluster_ip],
       ['端口', data.ports],
       ['关联 Pods', (data.pods || []).join(', ') || '-']
     ]);
-    openModal(`${t('Service 详情')} ${ns}/${name}`, body, true);
+    let metrics = '';
+    try {
+      const range = state.monitoring?.range || '1h';
+      const step = '60s';
+      const pods = data.pods || [];
+      const podRegex = pods.length ? pods.map(escapeRegex).join('|') : '';
+      const queryRange = (query) => fetchJSON(`/monitoring/metrics?query=${encodeURIComponent(query)}&range=${encodeURIComponent(range)}&step=${step}`);
+      const queryRangeByPods = async (template) => {
+        if (!podRegex) return null;
+        const candidates = [
+          template.replace('{POD_LABEL}', 'pod'),
+          template.replace('{POD_LABEL}', 'pod_name')
+        ];
+        for (let i = 0; i < candidates.length; i += 1) {
+          const resp = await queryRange(candidates[i]).catch(() => null);
+          if (promHasResult(resp)) return resp;
+        }
+        return null;
+      };
+
+      let qpsRange = await queryRange(`sum(rate(http_requests_total{namespace="${ns}",service="${name}"}[5m]))`).catch(() => null);
+      if (!promHasResult(qpsRange)) {
+        qpsRange = await queryRangeByPods(`sum(rate(http_requests_total{namespace="${ns}",{POD_LABEL}=~"${podRegex}"}[5m]))`);
+      }
+      let errRange = await queryRange(`100 * sum(rate(http_requests_total{namespace="${ns}",service="${name}",status=~"5.."}[5m])) / sum(rate(http_requests_total{namespace="${ns}",service="${name}"}[5m]))`).catch(() => null);
+      if (!promHasResult(errRange)) {
+        errRange = await queryRangeByPods(`100 * sum(rate(http_requests_total{namespace="${ns}",{POD_LABEL}=~"${podRegex}",status=~"5.."}[5m])) / sum(rate(http_requests_total{namespace="${ns}",{POD_LABEL}=~"${podRegex}"}[5m]))`);
+      }
+      let p95Range = await queryRange(`histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{namespace="${ns}",service="${name}"}[5m])) by (le))`).catch(() => null);
+      if (!promHasResult(p95Range)) {
+        p95Range = await queryRangeByPods(`histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{namespace="${ns}",{POD_LABEL}=~"${podRegex}"}[5m])) by (le))`);
+      }
+      const cpuRange = await queryRangeByPods(`sum(rate(container_cpu_usage_seconds_total{namespace="${ns}",{POD_LABEL}=~"${podRegex}"}[5m]))`);
+      const memRange = await queryRangeByPods(`sum(container_memory_working_set_bytes{namespace="${ns}",{POD_LABEL}=~"${podRegex}"})`);
+
+      const qpsSeries = qpsRange ? promRangeValues(qpsRange) : [];
+      const errSeries = errRange ? promRangeValues(errRange) : [];
+      const p95Series = p95Range ? promRangeValues(p95Range) : [];
+      const cpuSeries = cpuRange ? promRangeValues(cpuRange) : [];
+      const memSeries = memRange ? promRangeValues(memRange) : [];
+      const last = (series) => (series && series.length ? series[series.length - 1] : null);
+
+      const p95Text = formatNumber(last(p95Series));
+      const cpuText = formatCpuMilli(last(cpuSeries));
+      const memText = formatMemMi(last(memSeries));
+      const cards = `
+        <div class="card-grid">
+          <div class="card stat-card">
+            <div class="stat-title">QPS</div>
+            <div class="stat">${formatNumber(last(qpsSeries))}</div>
+            ${renderSparkline(qpsSeries)}
+          </div>
+          <div class="card stat-card">
+            <div class="stat-title">5xx</div>
+            <div class="stat">${formatPercent(last(errSeries))}</div>
+            ${renderSparkline(errSeries)}
+          </div>
+          <div class="card stat-card">
+            <div class="stat-title">P95</div>
+            <div class="stat">${p95Text === '-' ? '-' : `${p95Text}s`}</div>
+            ${renderSparkline(p95Series)}
+          </div>
+          <div class="card stat-card">
+            <div class="stat-title">CPU</div>
+            <div class="stat">${cpuText}</div>
+            ${renderSparkline(cpuSeries)}
+          </div>
+          <div class="card stat-card">
+            <div class="stat-title">Memory</div>
+            <div class="stat">${memText}</div>
+            ${renderSparkline(memSeries)}
+          </div>
+        </div>
+      `;
+      const note = pods.length === 0 ? `<div class="kv-empty" style="margin-top:8px;">${t('未匹配到 Pod')}</div>` : '';
+      metrics = `<div class="card" style="margin-top:16px;"><h4>${t('监控指标')}</h4>${cards}${note}</div>`;
+    } catch (err) {
+      if ((err.message || '').includes('prometheus source not configured')) {
+        metrics = `<div class="card" style="margin-top:16px;">${t('未配置 Prometheus 数据源')}</div>`;
+      } else {
+        metrics = `<div class="card" style="margin-top:16px;">${t('监控指标加载失败')}: ${err.message}</div>`;
+      }
+    }
+    const footer = `
+      <div class="card" style="margin-top:12px;">
+        <button class="button" id="grafana-open-service">${t('打开 Grafana')}</button>
+      </div>
+    `;
+    openModal(`${t('Service 详情')} ${ns}/${name}`, `${info}${metrics}${footer}`, true);
+    const grafanaBtn = document.getElementById('grafana-open-service');
+    if (grafanaBtn) {
+      grafanaBtn.addEventListener('click', () => {
+        closeModal();
+        openGrafanaWithVars({ namespace: data.namespace, service: data.name });
+      });
+    }
   } catch (err) {
     openModal(t('Service 详情获取失败'), err.message);
   }
@@ -4531,6 +4946,3023 @@ function openChangePasswordModal() {
   });
 }
 
+function formatDateTime(value) {
+  if (!value) return '-';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+  return date.toLocaleString();
+}
+
+function formatPercent(value) {
+  if (value === null || value === undefined || Number.isNaN(value)) return '-';
+  return `${value.toFixed(1)}%`;
+}
+
+function formatCpuMilli(value) {
+  if (value === null || value === undefined || Number.isNaN(value)) return '-';
+  return `${Math.round(value * 1000)}m`;
+}
+
+function formatMemMi(value) {
+  if (value === null || value === undefined || Number.isNaN(value)) return '-';
+  return `${Math.round(value / (1024 * 1024))}Mi`;
+}
+
+function formatNumber(value) {
+  if (value === null || value === undefined || Number.isNaN(value)) return '-';
+  return value.toFixed(2);
+}
+
+function formatLatency(value) {
+  if (value === null || value === undefined || Number.isNaN(value)) return '-';
+  if (value < 1) return `${Math.round(value * 1000)}ms`;
+  return `${value.toFixed(2)}s`;
+}
+
+function formatDurationMs(ms) {
+  if (!Number.isFinite(ms) || ms < 0) return '-';
+  const totalSeconds = Math.floor(ms / 1000);
+  const days = Math.floor(totalSeconds / 86400);
+  const hours = Math.floor((totalSeconds % 86400) / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  const parts = [];
+  if (days) parts.push(`${days}d`);
+  if (hours || parts.length) parts.push(`${hours}h`);
+  if (minutes || parts.length) parts.push(`${minutes}m`);
+  parts.push(`${seconds}s`);
+  return parts.join(' ');
+}
+
+function formatBytes(value) {
+  if (value === null || value === undefined || Number.isNaN(value)) return '-';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let size = Math.abs(value);
+  let unitIndex = 0;
+  while (size >= 1024 && unitIndex < units.length - 1) {
+    size /= 1024;
+    unitIndex += 1;
+  }
+  const sign = value < 0 ? '-' : '';
+  return `${sign}${size.toFixed(1)}${units[unitIndex]}`;
+}
+
+function formatBytesPerSec(value) {
+  const formatted = formatBytes(value);
+  if (formatted === '-') return '-';
+  return `${formatted}/s`;
+}
+
+function escapeHTML(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function downloadText(filename, text) {
+  const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+function csvEscape(value) {
+  const raw = value === null || value === undefined ? '' : String(value);
+  const escaped = raw.replace(/\"/g, '\"\"');
+  if (/[\",\\n]/.test(escaped)) {
+    return `"${escaped}"`;
+  }
+  return escaped;
+}
+
+function downloadCSV(filename, headers, rows) {
+  const lines = [];
+  if (headers && headers.length) {
+    lines.push(headers.map(csvEscape).join(','));
+  }
+  rows.forEach(row => {
+    lines.push(row.map(csvEscape).join(','));
+  });
+  downloadText(filename, lines.join('\n'));
+}
+
+function downloadCSVWithMeta(filename, headers, rows, meta) {
+  const lines = [];
+  if (meta) {
+    const metaLine = `# exported_at=${meta.exported_at || ''} version=${meta.version || ''}`;
+    lines.push(metaLine);
+  }
+  if (headers && headers.length) {
+    lines.push(headers.map(csvEscape).join(','));
+  }
+  rows.forEach(row => {
+    lines.push(row.map(csvEscape).join(','));
+  });
+  downloadText(filename, lines.join('\n'));
+}
+
+function getExportMeta() {
+  return {
+    exported_at: new Date().toISOString(),
+    version: state.version || 'unknown'
+  };
+}
+
+function buildRuleChannelMapping(items, channelMap) {
+  const list = (items || []).map(rule => {
+    const channelIds = rule.channel_ids || [];
+    const channelNames = channelIds.map(id => channelMap[id] || id);
+    return {
+      id: rule.id,
+      name: rule.name,
+      scope: rule.scope,
+      namespace: rule.namespace,
+      severity: rule.severity,
+      enabled: !!rule.enabled,
+      channel_ids: channelIds,
+      channel_names: channelNames
+    };
+  });
+  const headers = [t('ID'), t('名称'), t('范围'), t('命名空间'), t('严重级别'), t('状态'), t('通知媒介'), t('媒介名称')];
+  const rows = list.map(item => ([
+    item.id,
+    item.name,
+    item.scope,
+    item.namespace,
+    item.severity,
+    item.enabled ? t('启用') : t('禁用'),
+    item.channel_ids.join(';'),
+    item.channel_names.join(';')
+  ]));
+  return { list, headers, rows };
+}
+
+function receiverNameForChannel(id) {
+  const safe = String(id || '').replace(/[^a-zA-Z0-9_]/g, '_') || 'channel';
+  return `kubevis_${safe}`;
+}
+
+function promRangeSeriesMap(resp, labelKeys = []) {
+  const result = resp?.data?.result;
+  if (!Array.isArray(result)) return {};
+  const map = {};
+  result.forEach(item => {
+    let key = '';
+    for (let i = 0; i < labelKeys.length; i += 1) {
+      const candidate = item?.metric?.[labelKeys[i]];
+      if (candidate) {
+        key = candidate;
+        break;
+      }
+    }
+    if (!key) {
+      key = item?.metric?.instance || item?.metric?.node || '';
+    }
+    if (!key) return;
+    const values = (item?.values || []).map(entry => Number.parseFloat(entry[1]));
+    map[key] = values;
+  });
+  return map;
+}
+
+function renderMultiSparkline(seriesMap, options = {}) {
+  const entries = Object.entries(seriesMap || {}).filter(([, values]) => Array.isArray(values) && values.length > 0);
+  if (entries.length === 0) return `<div class="kv-empty">${t('暂无数据')}</div>`;
+  const width = options.width || 420;
+  const height = options.height || 140;
+  const padding = 6;
+  const colors = options.colors || ['#4f8cff', '#ff7f50', '#2ecc71', '#f1c40f', '#9b59b6', '#e67e22'];
+  const allValues = entries.flatMap(([, values]) => values);
+  const max = Math.max(...allValues);
+  const min = Math.min(...allValues);
+  const range = max - min || 1;
+  const step = entries[0][1].length > 1 ? (width - padding * 2) / (entries[0][1].length - 1) : width - padding * 2;
+  const polylines = entries.map(([label, values], idx) => {
+    const points = values.map((val, i) => {
+      const x = padding + i * step;
+      const y = height - padding - ((val - min) / range) * (height - padding * 2);
+      return `${x},${y}`;
+    }).join(' ');
+    const color = colors[idx % colors.length];
+    return `<polyline fill="none" stroke="${color}" stroke-width="1.5" points="${points}" data-label="${escapeHTML(label)}"></polyline>`;
+  }).join('');
+  const legend = entries.map(([label], idx) => {
+    const color = colors[idx % colors.length];
+    return `<span class="legend-item"><span class="legend-dot" style="background:${color};"></span>${escapeHTML(label)}</span>`;
+  }).join('');
+  const svgId = options.id || 'multi-sparkline';
+  return `
+    <div class="multi-sparkline">
+      <svg id="${svgId}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">
+        ${polylines}
+      </svg>
+      <div class="legend">${legend}</div>
+    </div>
+  `;
+}
+
+function exportSvgToPng(svgId, filename) {
+  const svg = document.getElementById(svgId);
+  if (!svg) return;
+  const serializer = new XMLSerializer();
+  const source = serializer.serializeToString(svg);
+  const svgBlob = new Blob([source], { type: 'image/svg+xml;charset=utf-8' });
+  const url = URL.createObjectURL(svgBlob);
+  const img = new Image();
+  img.onload = () => {
+    const width = svg.viewBox?.baseVal?.width || svg.width.baseVal.value || 420;
+    const height = svg.viewBox?.baseVal?.height || svg.height.baseVal.value || 140;
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+    canvas.toBlob((blob) => {
+      if (!blob) return;
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }, 'image/png');
+    URL.revokeObjectURL(url);
+  };
+  img.src = url;
+}
+
+function promScalarValue(resp) {
+  const result = resp?.data?.result;
+  if (!Array.isArray(result) || result.length === 0) return null;
+  const value = result[0]?.value?.[1];
+  return value === undefined ? null : Number.parseFloat(value);
+}
+
+function promVectorMap(resp, labelKey = 'instance') {
+  const result = resp?.data?.result;
+  if (!Array.isArray(result)) return {};
+  const map = {};
+  result.forEach(item => {
+    const key = item?.metric?.[labelKey] || item?.metric?.instance || item?.metric?.node || '';
+    const value = item?.value?.[1];
+    if (!key) return;
+    map[key] = Number.parseFloat(value);
+  });
+  return map;
+}
+
+function promVectorMapByLabel(resp, labelKey) {
+  const result = resp?.data?.result;
+  if (!Array.isArray(result)) return {};
+  const map = {};
+  result.forEach(item => {
+    const key = item?.metric?.[labelKey];
+    const value = item?.value?.[1];
+    if (!key) return;
+    map[key] = Number.parseFloat(value);
+  });
+  return map;
+}
+
+function promVectorMapAny(resp, labelKeys = []) {
+  const result = resp?.data?.result;
+  if (!Array.isArray(result)) return {};
+  const map = {};
+  result.forEach(item => {
+    let key = '';
+    for (let i = 0; i < labelKeys.length; i += 1) {
+      const candidate = item?.metric?.[labelKeys[i]];
+      if (candidate) {
+        key = candidate;
+        break;
+      }
+    }
+    if (!key) {
+      key = item?.metric?.instance || item?.metric?.node || '';
+    }
+    const value = item?.value?.[1];
+    if (!key) return;
+    map[key] = Number.parseFloat(value);
+  });
+  return map;
+}
+
+function promHasResult(resp) {
+  const result = resp?.data?.result;
+  return Array.isArray(result) && result.length > 0;
+}
+
+function escapeRegex(input) {
+  return String(input || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function promRangeValues(resp) {
+  const result = resp?.data?.result;
+  if (!Array.isArray(result) || result.length === 0) return [];
+  const values = result[0]?.values || [];
+  return values.map(entry => Number.parseFloat(entry[1]));
+}
+
+function severityBadge(level) {
+  const normalized = (level || '').toLowerCase();
+  if (normalized === 'critical' || normalized === 'p1') return badge('Error', level);
+  if (normalized === 'warning' || normalized === 'p2') return badge('Warning', level);
+  if (normalized === 'info' || normalized === 'p3') return badge('Info', level);
+  return badge(level || 'Info');
+}
+
+function normalizeSeverity(level) {
+  const normalized = (level || '').toLowerCase();
+  if (normalized === 'critical' || normalized === 'p1') return 'P1';
+  if (normalized === 'warning' || normalized === 'p2') return 'P2';
+  if (normalized === 'info' || normalized === 'p3') return 'P3';
+  return '';
+}
+
+function alertStatusBadge(status) {
+  const normalized = (status || '').toLowerCase();
+  if (normalized === 'firing') return badge('Error', t('触发中'));
+  if (normalized === 'acked') return badge('Info', t('已确认'));
+  if (normalized === 'resolved') return badge('Ready', t('已恢复'));
+  if (normalized === 'silenced') return badge('Warning', t('静默中'));
+  return badge('Unknown', t('未知'));
+}
+
+function alertLabelValue(alert, keys) {
+  const labels = alert?.labels || {};
+  for (let i = 0; i < keys.length; i += 1) {
+    const val = labels[keys[i]];
+    if (val) return val;
+  }
+  return '';
+}
+
+function renderSparkline(values) {
+  if (!values || values.length === 0) return '<span>-</span>';
+  const width = 120;
+  const height = 32;
+  const max = Math.max(...values);
+  const min = Math.min(...values);
+  const range = max - min || 1;
+  const step = width / Math.max(values.length - 1, 1);
+  const points = values.map((v, i) => {
+    const x = i * step;
+    const y = height - ((v - min) / range) * height;
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(' ');
+  return `<svg class="sparkline" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none"><polyline points="${points}"></polyline></svg>`;
+}
+
+function renderLineChart(values, options = {}) {
+  if (!values || values.length === 0) return `<div class="kv-empty">${t('暂无数据')}</div>`;
+  const width = options.width || 520;
+  const height = options.height || 160;
+  const max = Math.max(...values);
+  const min = Math.min(...values);
+  const range = max - min || 1;
+  const step = width / Math.max(values.length - 1, 1);
+  const points = values.map((v, i) => {
+    const x = i * step;
+    const y = height - ((v - min) / range) * height;
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(' ');
+  return `<svg class="sparkline sparkline-large" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none"><polyline points="${points}"></polyline></svg>`;
+}
+
+async function fetchMonitoringSources() {
+  const data = await fetchJSON('/monitoring/sources');
+  return data.items || [];
+}
+
+function monitoringTabButton(tab, label) {
+  const active = (state.monitoring.tab === tab) ? 'active' : '';
+  return `<button class="kv-tab ${active}" type="button" data-tab="${tab}">${t(label)}</button>`;
+}
+
+function renderMonitoring() {
+  const tabs = [
+    ['overview', '监控概览'],
+    ['nodes', '服务器监控'],
+    ['services', '服务监控'],
+    ['rules', '告警规则'],
+    ['alerts', '告警管理'],
+    ['channels', '告警媒介'],
+    ['grafana', 'Grafana'],
+    ['sources', '数据源配置']
+  ];
+  if (state.monitoring.alertTimer && state.monitoring.tab !== 'alerts') {
+    clearTimeout(state.monitoring.alertTimer);
+    state.monitoring.alertTimer = null;
+  }
+  const tabHtml = tabs.map(([key, label]) => monitoringTabButton(key, label)).join('');
+  renderSection(t('监控与告警'), `<div class="kv-tabs">${tabHtml}</div><div id="monitoring-panel" class="kv-panel"></div>`);
+  document.querySelectorAll('.kv-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      navigateTo('monitoring', { tab: btn.dataset.tab });
+    });
+  });
+  renderMonitoringPanel(state.monitoring.tab);
+}
+
+async function renderMonitoringPanel(tab) {
+  if (tab === 'sources') return renderMonitoringSources();
+  if (tab === 'nodes') return renderMonitoringNodes();
+  if (tab === 'grafana') return renderMonitoringGrafana();
+  if (tab === 'rules') return renderMonitoringRules();
+  if (tab === 'alerts') return renderMonitoringAlerts();
+  if (tab === 'services') return renderMonitoringServices();
+  if (tab === 'channels') return renderMonitoringChannels();
+  return renderMonitoringOverview();
+}
+
+async function renderMonitoringOverview() {
+  const panel = document.getElementById('monitoring-panel');
+  panel.innerHTML = `<div class="card">${t('加载中')}...</div>`;
+  try {
+    const range = state.monitoring.range || '1h';
+    const [cpuRes, memRes, storageRes, cpuRange, memRange, storageRange, errRes, errRange, qpsRange, p95Res, p95Range, alertsRes, upVec, pressureVec, nodesRes] = await Promise.all([
+      fetchJSON(`/monitoring/metrics?query=${encodeURIComponent('100 - (avg(rate(node_cpu_seconds_total{mode=\"idle\"}[5m])) * 100)')}`),
+      fetchJSON(`/monitoring/metrics?query=${encodeURIComponent('avg(100 * (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)))')}`),
+      fetchJSON(`/monitoring/metrics?query=${encodeURIComponent('avg(100 * (1 - (node_filesystem_avail_bytes{mountpoint=\"/\",fstype!~\"tmpfs|overlay|aufs|squashfs|nsfs|rpc_pipefs\"} / node_filesystem_size_bytes{mountpoint=\"/\",fstype!~\"tmpfs|overlay|aufs|squashfs|nsfs|rpc_pipefs\"})))')}`).catch(() => null),
+      fetchJSON(`/monitoring/metrics?query=${encodeURIComponent('100 - (avg(rate(node_cpu_seconds_total{mode=\"idle\"}[5m])) * 100)')}&range=${encodeURIComponent(range)}&step=60s`).catch(() => null),
+      fetchJSON(`/monitoring/metrics?query=${encodeURIComponent('avg(100 * (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)))')}&range=${encodeURIComponent(range)}&step=60s`).catch(() => null),
+      fetchJSON(`/monitoring/metrics?query=${encodeURIComponent('avg(100 * (1 - (node_filesystem_avail_bytes{mountpoint=\"/\",fstype!~\"tmpfs|overlay|aufs|squashfs|nsfs|rpc_pipefs\"} / node_filesystem_size_bytes{mountpoint=\"/\",fstype!~\"tmpfs|overlay|aufs|squashfs|nsfs|rpc_pipefs\"})))')}&range=${encodeURIComponent(range)}&step=60s`).catch(() => null),
+      fetchJSON(`/monitoring/metrics?query=${encodeURIComponent('100 * sum(rate(http_requests_total{status=~\"5..\"}[5m])) / sum(rate(http_requests_total[5m]))')}`).catch(() => null),
+      fetchJSON(`/monitoring/metrics?query=${encodeURIComponent('100 * sum(rate(http_requests_total{status=~\"5..\"}[5m])) / sum(rate(http_requests_total[5m]))')}&range=${encodeURIComponent(range)}&step=60s`).catch(() => null),
+      fetchJSON(`/monitoring/metrics?query=${encodeURIComponent('sum(rate(http_requests_total[5m]))')}&range=${encodeURIComponent(range)}&step=60s`).catch(() => null),
+      fetchJSON(`/monitoring/metrics?query=${encodeURIComponent('histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le))')}`).catch(() => null),
+      fetchJSON(`/monitoring/metrics?query=${encodeURIComponent('histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le))')}&range=${encodeURIComponent(range)}&step=60s`).catch(() => null),
+      fetchJSON('/monitoring/alerts/active').catch(() => ({ items: [], configured: false })),
+      fetchJSON(`/monitoring/metrics?query=${encodeURIComponent('up{job=~\"node-exporter|node\"}')}`).catch(() => ({ data: { result: [] } })),
+      fetchJSON(`/monitoring/metrics?query=${encodeURIComponent('count(count by (node) (kube_node_status_condition{condition=~\"DiskPressure|MemoryPressure|PIDPressure\",status=\"true\"}) > 0)')}`).catch(() => null),
+      fetchJSON('/nodes').catch(() => ({ items: [] }))
+    ]);
+
+    const cpu = promScalarValue(cpuRes);
+    const mem = promScalarValue(memRes);
+    const storage = storageRes ? promScalarValue(storageRes) : null;
+    const errRate = errRes ? promScalarValue(errRes) : null;
+    const p95 = p95Res ? promScalarValue(p95Res) : null;
+    const cpuSeries = cpuRange ? promRangeValues(cpuRange) : [];
+    const memSeries = memRange ? promRangeValues(memRange) : [];
+    const storageSeries = storageRange ? promRangeValues(storageRange) : [];
+    const errSeries = errRange ? promRangeValues(errRange) : [];
+    const qpsSeries = qpsRange ? promRangeValues(qpsRange) : [];
+    const p95Series = p95Range ? promRangeValues(p95Range) : [];
+    const alertItems = alertsRes.items || [];
+    const alertCount = alertItems.length;
+    const upMap = promVectorMap(upVec, 'instance');
+    const totalNodes = (nodesRes.items || []).length || Object.keys(upMap).length;
+    const onlineNodes = Object.keys(upMap).length
+      ? Object.values(upMap).filter(v => v === 1).length
+      : (nodesRes.items || []).filter(node => node.status === 'Ready').length;
+    const pressureCount = promScalarValue(pressureVec);
+
+    const cards = `
+      <div class="card-grid">
+        <div class="card stat-card">
+          <div class="stat-title">${t('CPU 使用')}</div>
+          <div class="stat">${formatPercent(cpu)}</div>
+          ${renderSparkline(cpuSeries)}
+        </div>
+        <div class="card stat-card">
+          <div class="stat-title">${t('内存使用')}</div>
+          <div class="stat">${formatPercent(mem)}</div>
+          ${renderSparkline(memSeries)}
+        </div>
+        <div class="card stat-card">
+          <div class="stat-title">${t('存储使用')}</div>
+          <div class="stat">${formatPercent(storage)}</div>
+          ${renderSparkline(storageSeries)}
+        </div>
+        <div class="card stat-card">
+          <div class="stat-title">${t('节点在线')}</div>
+          <div class="stat">${totalNodes ? `${onlineNodes}/${totalNodes}` : '-'}</div>
+        </div>
+        <div class="card stat-card">
+          <div class="stat-title">${t('压力节点')}</div>
+          <div class="stat">${pressureCount === null ? '-' : pressureCount}</div>
+        </div>
+        <div class="card stat-card">
+          <div class="stat-title">5xx</div>
+          <div class="stat">${formatPercent(errRate)}</div>
+          ${renderSparkline(errSeries)}
+        </div>
+        <div class="card stat-card">
+          <div class="stat-title">P95</div>
+          <div class="stat">${formatLatency(p95)}</div>
+          ${renderSparkline(p95Series)}
+        </div>
+        <div class="card stat-card">
+          <div class="stat-title">${t('活跃告警')}</div>
+          <div class="stat">${alertCount}</div>
+        </div>
+      </div>
+    `;
+
+    const trends = `
+      <div class="card-grid" style="margin-top:16px;">
+        <div class="card">
+          <h4>${t('CPU 使用趋势')}</h4>
+          ${renderLineChart(cpuSeries)}
+        </div>
+        <div class="card">
+          <h4>${t('内存使用趋势')}</h4>
+          ${renderLineChart(memSeries)}
+        </div>
+        <div class="card">
+          <h4>${t('5xx 错误率趋势')}</h4>
+          ${renderLineChart(errSeries)}
+        </div>
+        <div class="card">
+          <h4>${t('P95 延迟趋势')}</h4>
+          ${renderLineChart(p95Series)}
+        </div>
+        <div class="card">
+          <h4>${t('QPS 趋势')}</h4>
+          ${renderLineChart(qpsSeries)}
+        </div>
+      </div>
+    `;
+
+    const alerts = alertItems.slice(0, 8);
+    const now = Date.now();
+    const rows = alerts.map(item => {
+      const resource = alertLabelValue(item, ['service', 'pod', 'node', 'instance', 'job', 'app']);
+      const ns = alertLabelValue(item, ['namespace', 'kubernetes_namespace', 'kube_namespace']);
+      const start = item.starts_at ? new Date(item.starts_at).getTime() : null;
+      const end = item.ends_at ? new Date(item.ends_at).getTime() : null;
+      const durationMs = start ? ((item.status || '').toLowerCase() === 'resolved' && end ? (end - start) : (now - start)) : null;
+      return [
+        severityBadge(item.severity || 'info'),
+        item.name || '-',
+        alertStatusBadge(item.status),
+        resource || '-',
+        ns || '-',
+        formatDateTime(item.starts_at),
+        formatDateTime(item.ends_at || item.starts_at),
+        formatDurationMs(durationMs),
+        item.assigned_to || '-',
+        `<button class="button" data-action="overview-alert-detail" data-id="${item.fingerprint}">${t('详情')}</button>`
+      ];
+    });
+    const alertTable = alerts.length
+      ? renderTableWithIcons(['', t('告警'), t('状态'), t('关联资源'), t('命名空间'), t('首次触发'), t('最近触发'), t('持续时长'), t('责任人'), t('操作')], rows)
+      : `<div class="kv-empty">${t('暂无告警')}</div>`;
+    const rangeOptions = ['15m', '1h', '6h', '24h', '7d'];
+    const rangeSelect = rangeOptions.map(opt => `<option value="${opt}" ${range === opt ? 'selected' : ''}>${opt}</option>`).join('');
+    const toolbar = `
+      <div class="toolbar">
+        <span>${t('时间范围')}</span>
+        <select id="monitoring-overview-range">${rangeSelect}</select>
+        <button class="button" id="monitoring-overview-refresh">${t('刷新')}</button>
+      </div>
+    `;
+    panel.innerHTML = `${toolbar}${cards}${trends}<div class="card" style="margin-top:16px;"><h4>${t('告警')}</h4>${alertTable}</div>`;
+    const rangeEl = document.getElementById('monitoring-overview-range');
+    if (rangeEl) {
+      rangeEl.addEventListener('change', (e) => {
+        state.monitoring.range = e.target.value;
+        renderMonitoringOverview();
+      });
+    }
+    const refreshEl = document.getElementById('monitoring-overview-refresh');
+    if (refreshEl) {
+      refreshEl.addEventListener('click', () => {
+        renderMonitoringOverview();
+      });
+    }
+    panel.querySelectorAll('button[data-action="overview-alert-detail"]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const item = alertItems.find(alert => alert.fingerprint === btn.dataset.id);
+        if (item) openMonitoringAlertDetail(item);
+      });
+    });
+  } catch (err) {
+    if ((err.message || '').includes('prometheus source not configured')) {
+      panel.innerHTML = `<div class="card">${t('未配置 Prometheus 数据源')}</div>`;
+      return;
+    }
+    panel.innerHTML = `<div class="card">${t('加载失败')}: ${err.message}</div>`;
+  }
+}
+
+async function renderMonitoringSources() {
+  const panel = document.getElementById('monitoring-panel');
+  panel.innerHTML = `<div class="card">${t('加载中')}...</div>`;
+  try {
+    const items = await fetchMonitoringSources();
+    const rows = items.map(item => {
+      const status = item.status || 'unknown';
+      const statusBadge = badge(status === 'available' ? 'Ready' : status === 'unavailable' ? 'Error' : 'Unknown');
+      const defaultFlag = item.is_default ? badge('Default') : '-';
+      const actionItems = [
+        ...(state.role === 'admin' ? [
+          { label: t('检测'), action: 'monitoring-check', attrs: { id: item.id } },
+          { label: t('编辑'), action: 'monitoring-edit', attrs: { id: item.id } },
+          { label: t('删除'), action: 'monitoring-delete', attrs: { id: item.id } }
+        ] : [])
+      ];
+      const actions = actionItems.length ? buildActionMenu(actionItems) : '-';
+      return [
+        iconCell('🔗', item.type),
+        item.name,
+        item.type,
+        item.url,
+        statusBadge,
+        defaultFlag,
+        item.last_checked_at ? formatDateTime(item.last_checked_at) : '-',
+        actions
+      ];
+    });
+    const toolbar = `
+      <div class="toolbar">
+        ${state.role === 'admin' ? `<button class="button primary" id="monitoring-source-add">${t('新增数据源')}</button>` : ''}
+      </div>
+    `;
+    const table = rows.length
+      ? renderTableWithIcons(['', t('名称'), t('类型'), t('URL'), t('状态'), t('默认'), t('最近检测'), t('操作')], rows)
+      : `<div class="kv-empty">${t('无数据源')}</div>`;
+    panel.innerHTML = `${toolbar}<div class="card">${table}</div>`;
+    if (state.role === 'admin') {
+      const addBtn = document.getElementById('monitoring-source-add');
+      if (addBtn) addBtn.addEventListener('click', () => openMonitoringSourceModal());
+    }
+    content.querySelectorAll('button[data-action="monitoring-check"]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        try {
+          const resp = await requestJSON(`/monitoring/sources/${btn.dataset.id}/check`, { method: 'POST' });
+          renderMonitoringSources();
+          const check = resp.check || {};
+          const statusBadge = check.status === 'available'
+            ? badge('Ready', t('可用'))
+            : (check.status === 'unavailable' ? badge('Error', t('不可用')) : badge('Unknown', t('未知')));
+          const detail = renderInfoList([
+            ['状态', statusBadge],
+            ['检测消息', check.message || '-'],
+            ['状态码', check.http_status ? String(check.http_status) : '-'],
+            ['版本', check.version || '-'],
+            ['当前用户', check.user || '-'],
+            ['检测接口', check.endpoint || '-'],
+            ['检测时间', resp.checked ? formatDateTime(resp.checked) : '-']
+          ]);
+          openModal(t('检测结果'), `<div class="card">${detail}</div>`, true, null, check.status === 'available' ? '✅' : '⚠️');
+        } catch (err) {
+          openModal(t('检测失败'), err.message);
+        }
+      });
+    });
+    content.querySelectorAll('button[data-action="monitoring-edit"]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const item = items.find(s => s.id === btn.dataset.id);
+        if (item) openMonitoringSourceModal(item);
+      });
+    });
+    content.querySelectorAll('button[data-action="monitoring-delete"]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        openConfirmModal({
+          title: t('删除'),
+          message: t('确认删除该数据源？'),
+          confirmText: t('删除'),
+          onConfirm: async () => {
+            try {
+              await requestJSON(`/monitoring/sources/${btn.dataset.id}`, { method: 'DELETE' });
+              renderMonitoringSources();
+            } catch (err) {
+              openModal(t('删除失败'), err.message);
+            }
+          }
+        });
+      });
+    });
+  } catch (err) {
+    if ((err.message || '').includes('prometheus source not configured')) {
+      panel.innerHTML = `<div class="card">${t('未配置 Prometheus 数据源')}</div>`;
+      return;
+    }
+    panel.innerHTML = `<div class="card">${t('加载失败')}: ${err.message}</div>`;
+  }
+}
+
+function openMonitoringSourceModal(source = null) {
+  const isEdit = !!source;
+  const authType = source?.auth?.type || 'none';
+  const hasSecret = source?.auth?.secret_set;
+  const body = `
+    <form id="monitoring-source-form">
+      <div class="form-grid">
+        <div class="form-row">
+          <label>${t('名称')}</label>
+          <input id="monitoring-source-name" type="text" value="${source?.name || ''}" required />
+        </div>
+        <div class="form-row">
+          <label>${t('类型')}</label>
+          <select id="monitoring-source-type">
+            <option value="prometheus" ${source?.type === 'prometheus' ? 'selected' : ''}>Prometheus</option>
+            <option value="grafana" ${source?.type === 'grafana' ? 'selected' : ''}>Grafana</option>
+            <option value="alertmanager" ${source?.type === 'alertmanager' ? 'selected' : ''}>Alertmanager</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label>${t('URL')}</label>
+          <input id="monitoring-source-url" type="text" value="${source?.url || ''}" placeholder="https://..." required />
+        </div>
+        <div class="form-row">
+          <label>${t('认证方式')}</label>
+          <select id="monitoring-source-auth">
+            <option value="none" ${authType === 'none' ? 'selected' : ''}>None</option>
+            <option value="basic" ${authType === 'basic' ? 'selected' : ''}>Basic</option>
+            <option value="bearer" ${authType === 'bearer' ? 'selected' : ''}>Bearer</option>
+            <option value="api_key" ${authType === 'api_key' ? 'selected' : ''}>API Key</option>
+          </select>
+        </div>
+        <div class="form-row" id="monitoring-auth-user-row">
+          <label>Username</label>
+          <input id="monitoring-auth-user" type="text" value="${source?.auth?.username || ''}" />
+        </div>
+        <div class="form-row" id="monitoring-auth-pass-row">
+          <label>Password</label>
+          <input id="monitoring-auth-pass" type="password" placeholder="${hasSecret ? t('已设置') : ''}" />
+        </div>
+        <div class="form-row" id="monitoring-auth-token-row">
+          <label>Token</label>
+          <input id="monitoring-auth-token" type="password" placeholder="${hasSecret ? t('已设置') : ''}" />
+        </div>
+        <div class="form-row" id="monitoring-auth-key-row">
+          <label>API Key</label>
+          <input id="monitoring-auth-key" type="password" placeholder="${hasSecret ? t('已设置') : ''}" />
+        </div>
+        <div class="form-row">
+          <label>${t('超时时间(秒)')}</label>
+          <input id="monitoring-source-timeout" type="number" min="1" value="${source?.timeout_seconds || 10}" />
+        </div>
+        <div class="form-row checkbox-row">
+          <label><input id="monitoring-source-tls" type="checkbox" ${source?.tls_insecure ? 'checked' : ''} /> ${t('跳过 TLS 校验')}</label>
+        </div>
+        <div class="form-row checkbox-row">
+          <label><input id="monitoring-source-default" type="checkbox" ${source?.is_default ? 'checked' : ''} /> ${t('默认')}</label>
+        </div>
+      </div>
+      <div id="monitoring-source-error" class="form-error hidden"></div>
+      <div class="form-actions">
+        <button class="button" type="button" id="monitoring-source-cancel">${t('取消')}</button>
+        <button class="button primary" type="submit">${t('保存')}</button>
+      </div>
+    </form>
+  `;
+  openModal(isEdit ? t('编辑数据源') : t('新增数据源'), body, true, null, '🔧');
+  const authSelect = document.getElementById('monitoring-source-auth');
+  const userRow = document.getElementById('monitoring-auth-user-row');
+  const passRow = document.getElementById('monitoring-auth-pass-row');
+  const tokenRow = document.getElementById('monitoring-auth-token-row');
+  const keyRow = document.getElementById('monitoring-auth-key-row');
+  const updateAuthRows = () => {
+    const type = authSelect.value;
+    userRow.classList.toggle('hidden', type !== 'basic');
+    passRow.classList.toggle('hidden', type !== 'basic');
+    tokenRow.classList.toggle('hidden', type !== 'bearer');
+    keyRow.classList.toggle('hidden', type !== 'api_key');
+  };
+  authSelect.addEventListener('change', updateAuthRows);
+  updateAuthRows();
+  document.getElementById('monitoring-source-cancel').addEventListener('click', closeModal);
+  const form = document.getElementById('monitoring-source-form');
+  const errorEl = document.getElementById('monitoring-source-error');
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    errorEl.classList.add('hidden');
+    const name = document.getElementById('monitoring-source-name').value.trim();
+    const type = document.getElementById('monitoring-source-type').value;
+    const url = document.getElementById('monitoring-source-url').value.trim();
+    const authType = authSelect.value;
+    const payload = {
+      name,
+      type,
+      url,
+      auth: {
+        type: authType,
+        username: document.getElementById('monitoring-auth-user').value.trim(),
+        password: document.getElementById('monitoring-auth-pass').value,
+        token: document.getElementById('monitoring-auth-token').value,
+        api_key: document.getElementById('monitoring-auth-key').value
+      },
+      tls_insecure: document.getElementById('monitoring-source-tls').checked,
+      timeout_seconds: Number.parseInt(document.getElementById('monitoring-source-timeout').value, 10) || 10,
+      is_default: document.getElementById('monitoring-source-default').checked
+    };
+    if (!name || !url) {
+      errorEl.textContent = t('名称和 URL 为必填项');
+      errorEl.classList.remove('hidden');
+      return;
+    }
+    try {
+      if (isEdit) {
+        await requestJSON(`/monitoring/sources/${source.id}`, { method: 'PUT', body: JSON.stringify(payload) });
+      } else {
+        await requestJSON('/monitoring/sources', { method: 'POST', body: JSON.stringify(payload) });
+      }
+      closeModal();
+      renderMonitoringSources();
+    } catch (err) {
+      errorEl.textContent = err.message || t('保存失败');
+      errorEl.classList.remove('hidden');
+    }
+  });
+}
+
+async function renderMonitoringNodes() {
+  const panel = document.getElementById('monitoring-panel');
+  panel.innerHTML = `<div class="card">${t('加载中')}...</div>`;
+  try {
+    if (!state.monitoring.nodeQuery) state.monitoring.nodeQuery = '';
+    if (state.monitoring.nodeStatus === undefined) state.monitoring.nodeStatus = '';
+    const range = state.monitoring.range || '1h';
+    const [cpuRange, memRange, diskRange, netRxRange, netTxRange, ioRange, pressureVec, cpuVec, memVec, diskVec, netRxVec, netTxVec, upVec, alertsRes, nodesRes] = await Promise.all([
+      fetchJSON(`/monitoring/metrics?query=${encodeURIComponent('100 - (avg(rate(node_cpu_seconds_total{mode=\"idle\"}[5m])) * 100)')}&range=${encodeURIComponent(range)}&step=60s`),
+      fetchJSON(`/monitoring/metrics?query=${encodeURIComponent('avg(100 * (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)))')}&range=${encodeURIComponent(range)}&step=60s`),
+      fetchJSON(`/monitoring/metrics?query=${encodeURIComponent('avg(100 * (1 - (node_filesystem_avail_bytes{mountpoint=\"/\",fstype!~\"tmpfs|overlay|aufs|squashfs|nsfs|rpc_pipefs\"} / node_filesystem_size_bytes{mountpoint=\"/\",fstype!~\"tmpfs|overlay|aufs|squashfs|nsfs|rpc_pipefs\"})))')}&range=${encodeURIComponent(range)}&step=60s`).catch(() => null),
+      fetchJSON(`/monitoring/metrics?query=${encodeURIComponent('sum(rate(node_network_receive_bytes_total{device!~\"lo|veth|cni|docker.*\"}[5m]))')}&range=${encodeURIComponent(range)}&step=60s`).catch(() => null),
+      fetchJSON(`/monitoring/metrics?query=${encodeURIComponent('sum(rate(node_network_transmit_bytes_total{device!~\"lo|veth|cni|docker.*\"}[5m]))')}&range=${encodeURIComponent(range)}&step=60s`).catch(() => null),
+      fetchJSON(`/monitoring/metrics?query=${encodeURIComponent('sum(rate(node_disk_read_bytes_total[5m]) + rate(node_disk_written_bytes_total[5m]))')}&range=${encodeURIComponent(range)}&step=60s`).catch(() => null),
+      fetchJSON(`/monitoring/metrics?query=${encodeURIComponent('count(count by (node) (kube_node_status_condition{condition=~\"DiskPressure|MemoryPressure|PIDPressure\",status=\"true\"}) > 0)')}`).catch(() => null),
+      fetchJSON(`/monitoring/metrics?query=${encodeURIComponent('100 - (avg by (instance)(rate(node_cpu_seconds_total{mode=\"idle\"}[5m])) * 100)')}`),
+      fetchJSON(`/monitoring/metrics?query=${encodeURIComponent('100 * (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes))')}`),
+      fetchJSON(`/monitoring/metrics?query=${encodeURIComponent('avg by (instance) (100 * (1 - (node_filesystem_avail_bytes{mountpoint=\"/\",fstype!~\"tmpfs|overlay|aufs|squashfs|nsfs|rpc_pipefs\"} / node_filesystem_size_bytes{mountpoint=\"/\",fstype!~\"tmpfs|overlay|aufs|squashfs|nsfs|rpc_pipefs\"})))')}`).catch(() => null),
+      fetchJSON(`/monitoring/metrics?query=${encodeURIComponent('sum by (instance) (rate(node_network_receive_bytes_total{device!~\"lo|veth|cni|docker.*\"}[5m]))')}`).catch(() => null),
+      fetchJSON(`/monitoring/metrics?query=${encodeURIComponent('sum by (instance) (rate(node_network_transmit_bytes_total{device!~\"lo|veth|cni|docker.*\"}[5m]))')}`).catch(() => null),
+      fetchJSON(`/monitoring/metrics?query=${encodeURIComponent('up{job=~\"node-exporter|node\"}')}`).catch(() => ({ data: { result: [] } })),
+      fetchJSON('/monitoring/alerts/active').catch(() => ({ items: [], configured: false })),
+      fetchJSON('/nodes').catch(() => ({ items: [] }))
+    ]);
+    const cpuSeries = promRangeValues(cpuRange);
+    const memSeries = promRangeValues(memRange);
+    const diskSeries = diskRange ? promRangeValues(diskRange) : [];
+    const netRxSeries = netRxRange ? promRangeValues(netRxRange) : [];
+    const netTxSeries = netTxRange ? promRangeValues(netTxRange) : [];
+    const ioSeries = ioRange ? promRangeValues(ioRange) : [];
+    const cpuMap = promVectorMap(cpuVec, 'instance');
+    const memMap = promVectorMap(memVec, 'instance');
+    const diskMap = diskVec ? promVectorMap(diskVec, 'instance') : {};
+    const netRxMap = netRxVec ? promVectorMap(netRxVec, 'instance') : {};
+    const netTxMap = netTxVec ? promVectorMap(netTxVec, 'instance') : {};
+    const upMap = promVectorMap(upVec, 'instance');
+    const pressureCount = promScalarValue(pressureVec);
+    const alertItems = alertsRes?.items || [];
+    const nodes = nodesRes.items || [];
+    const nodeByName = {};
+    const nodeByIP = {};
+    nodes.forEach(node => {
+      nodeByName[node.name] = node;
+      if (node.ip) nodeByIP[node.ip] = node;
+    });
+    const resolveNodeName = (raw) => {
+      if (!raw) return '';
+      if (nodeByName[raw]) return nodeByName[raw].name;
+      const host = raw.split(':')[0];
+      if (nodeByName[host]) return nodeByName[host].name;
+      if (nodeByIP[host]) return nodeByIP[host].name;
+      return '';
+    };
+    const mapByNode = (metricMap) => {
+      const out = {};
+      Object.entries(metricMap || {}).forEach(([instance, value]) => {
+        const name = resolveNodeName(instance) || instance;
+        out[name] = value;
+      });
+      return out;
+    };
+    const cpuByNode = mapByNode(cpuMap);
+    const memByNode = mapByNode(memMap);
+    const diskByNode = mapByNode(diskMap);
+    const netRxByNode = mapByNode(netRxMap);
+    const netTxByNode = mapByNode(netTxMap);
+    const statusByNode = {};
+    Object.entries(upMap).forEach(([instance, value]) => {
+      const name = resolveNodeName(instance) || instance;
+      statusByNode[name] = value === 1 ? 'Ready' : 'Offline';
+    });
+    const alertCountMap = {};
+    alertItems.forEach(item => {
+      const labels = item.labels || {};
+      const raw = labels.node || labels.instance || labels.nodename || labels.kubernetes_node || labels.host || '';
+      if (!raw) return;
+      const name = resolveNodeName(raw) || raw;
+      alertCountMap[name] = (alertCountMap[name] || 0) + 1;
+    });
+    const keys = new Set();
+    nodes.forEach(node => keys.add(node.name));
+    Object.keys(cpuByNode).forEach(k => keys.add(k));
+    Object.keys(memByNode).forEach(k => keys.add(k));
+    Object.keys(statusByNode).forEach(k => keys.add(k));
+    const entries = Array.from(keys).map(key => {
+      const node = nodeByName[key] || null;
+      const status = statusByNode[key] || node?.status || 'Unknown';
+      return {
+        key,
+        name: node?.name || key,
+        roles: node?.roles || '-',
+        ip: node?.ip || '',
+        status,
+        cpu: cpuByNode[key],
+        mem: memByNode[key],
+        disk: diskByNode[key],
+        netRx: netRxByNode[key],
+        netTx: netTxByNode[key],
+        alerts: alertCountMap[key] || 0
+      };
+    });
+    const query = (state.monitoring.nodeQuery || '').trim().toLowerCase();
+    const statusFilter = (state.monitoring.nodeStatus || '').toLowerCase();
+    const filtered = entries.filter(item => {
+      if (query) {
+        const target = `${item.name} ${item.ip}`.toLowerCase();
+        if (!target.includes(query)) return false;
+      }
+      if (statusFilter) {
+        if ((item.status || '').toLowerCase() !== statusFilter) return false;
+      }
+      return true;
+    });
+    const rows = filtered.map(item => {
+      const hasNode = !!nodeByName[item.name];
+      const action = hasNode
+        ? `<button class="button" data-action="monitoring-node-detail" data-node="${item.name}">${t('详情')}</button>`
+        : '-';
+      return [
+        iconCell('🖥️', item.name),
+        item.name,
+        badge(item.status),
+        item.roles,
+        formatPercent(item.cpu),
+        formatPercent(item.mem),
+        formatPercent(item.disk),
+        formatBytesPerSec(item.netRx),
+        formatBytesPerSec(item.netTx),
+        item.alerts,
+        action
+      ];
+    });
+    const totalNodes = nodes.length || entries.length;
+    const onlineNodes = Object.keys(statusByNode).length
+      ? Object.values(statusByNode).filter(val => val === 'Ready').length
+      : nodes.filter(node => node.status === 'Ready').length;
+    const cards = `
+      <div class="card-grid">
+        <div class="card stat-card">
+          <div class="stat-title">${t('CPU 使用')}</div>
+          <div class="stat">${formatPercent(cpuSeries[cpuSeries.length - 1])}</div>
+          ${renderSparkline(cpuSeries)}
+        </div>
+        <div class="card stat-card">
+          <div class="stat-title">${t('内存使用')}</div>
+          <div class="stat">${formatPercent(memSeries[memSeries.length - 1])}</div>
+          ${renderSparkline(memSeries)}
+        </div>
+        <div class="card stat-card">
+          <div class="stat-title">${t('磁盘使用')}</div>
+          <div class="stat">${formatPercent(diskSeries[diskSeries.length - 1])}</div>
+          ${renderSparkline(diskSeries)}
+        </div>
+        <div class="card stat-card">
+          <div class="stat-title">${t('网络接收')}</div>
+          <div class="stat">${formatBytesPerSec(netRxSeries[netRxSeries.length - 1])}</div>
+          ${renderSparkline(netRxSeries)}
+        </div>
+        <div class="card stat-card">
+          <div class="stat-title">${t('网络发送')}</div>
+          <div class="stat">${formatBytesPerSec(netTxSeries[netTxSeries.length - 1])}</div>
+          ${renderSparkline(netTxSeries)}
+        </div>
+        <div class="card stat-card">
+          <div class="stat-title">${t('磁盘 I/O')}</div>
+          <div class="stat">${formatBytesPerSec(ioSeries[ioSeries.length - 1])}</div>
+          ${renderSparkline(ioSeries)}
+        </div>
+        <div class="card stat-card">
+          <div class="stat-title">${t('节点在线')}</div>
+          <div class="stat">${totalNodes ? `${onlineNodes}/${totalNodes}` : '-'}</div>
+        </div>
+        <div class="card stat-card">
+          <div class="stat-title">${t('压力节点')}</div>
+          <div class="stat">${pressureCount === null ? '-' : pressureCount}</div>
+        </div>
+      </div>
+    `;
+    const statusOptions = ['', 'Ready', 'Offline'];
+    const rangeOptions = ['15m', '1h', '6h', '24h', '7d'];
+    const statusSelect = statusOptions.map(opt => `<option value="${opt}" ${opt.toLowerCase() === statusFilter ? 'selected' : ''}>${opt || t('全部')}</option>`).join('');
+    const rangeSelect = rangeOptions.map(opt => `<option value="${opt}" ${range === opt ? 'selected' : ''}>${opt}</option>`).join('');
+    const toolbar = `
+      <div class="toolbar">
+        <input id="monitoring-node-query" type="search" placeholder="${t('节点关键词')}" value="${state.monitoring.nodeQuery || ''}" />
+        <select id="monitoring-node-status">${statusSelect}</select>
+        <select id="monitoring-node-range">${rangeSelect}</select>
+        <button class="button" id="monitoring-node-refresh">${t('刷新')}</button>
+      </div>
+    `;
+    const table = rows.length
+      ? renderTableWithIcons(['', t('节点'), t('状态'), t('角色'), t('CPU 使用'), t('内存使用'), t('磁盘使用'), t('网络接收'), t('网络发送'), t('告警数'), t('操作')], rows)
+      : `<div class="kv-empty">${t('暂无数据')}</div>`;
+    panel.innerHTML = `${toolbar}${cards}<div class="card" style="margin-top:16px;"><h4>${t('节点列表')}</h4>${table}</div>`;
+    document.getElementById('monitoring-node-range').addEventListener('change', (e) => {
+      state.monitoring.range = e.target.value;
+      renderMonitoringNodes();
+    });
+    document.getElementById('monitoring-node-status').addEventListener('change', (e) => {
+      state.monitoring.nodeStatus = e.target.value;
+      renderMonitoringNodes();
+    });
+    document.getElementById('monitoring-node-query').addEventListener('input', (e) => {
+      state.monitoring.nodeQuery = e.target.value;
+    });
+    document.getElementById('monitoring-node-query').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        renderMonitoringNodes();
+      }
+    });
+    document.getElementById('monitoring-node-refresh').addEventListener('click', () => {
+      renderMonitoringNodes();
+    });
+    panel.querySelectorAll('button[data-action="monitoring-node-detail"]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        await showNodeDetail(btn.dataset.node);
+      });
+    });
+  } catch (err) {
+    if ((err.message || '').includes('prometheus source not configured')) {
+      panel.innerHTML = `<div class="card">${t('未配置 Prometheus 数据源')}</div>`;
+      return;
+    }
+    panel.innerHTML = `<div class="card">${t('加载失败')}: ${err.message}</div>`;
+  }
+}
+
+async function renderMonitoringGrafana() {
+  const panel = document.getElementById('monitoring-panel');
+  panel.innerHTML = `<div class="card">${t('加载中')}...</div>`;
+  try {
+    const [sources, dashboards] = await Promise.all([
+      fetchMonitoringSources(),
+      fetchJSON('/monitoring/grafana/dashboards')
+    ]);
+    const grafana = sources.find(s => s.type === 'grafana');
+    if (!grafana) {
+      panel.innerHTML = `<div class="card">${t('未配置 Grafana 数据源')}</div>`;
+      return;
+    }
+    if (dashboards && dashboards.configured === false) {
+      panel.innerHTML = `<div class="card">${t('未配置 Grafana 数据源')}</div>`;
+      return;
+    }
+    if (!state.monitoring.grafanaRange) {
+      state.monitoring.grafanaRange = '1h';
+    }
+    if (!state.monitoring.grafanaRefresh) {
+      state.monitoring.grafanaRefresh = '30s';
+    }
+    if (state.monitoring.grafanaProxy === undefined) {
+      state.monitoring.grafanaProxy = false;
+    }
+    if (!state.monitoring.grafanaVars) {
+      state.monitoring.grafanaVars = { namespace: '', service: '', pod: '', node: '' };
+    }
+    if (!state.monitoring.grafanaVars.namespace) {
+      state.monitoring.grafanaVars.namespace = state.monitoring.namespace || state.namespace || '';
+    }
+    const items = Array.isArray(dashboards) ? dashboards : (dashboards.items || []);
+    const grafanaFilter = state.monitoring.grafanaFilter || { query: '', folder: '', tag: '' };
+    const folders = Array.from(new Set(items.map(item => item.folderTitle).filter(Boolean))).sort();
+    const filteredItems = items.filter(item => {
+      if (grafanaFilter.folder && item.folderTitle !== grafanaFilter.folder) return false;
+      if (grafanaFilter.query) {
+        const title = (item.title || '').toLowerCase();
+        if (!title.includes(grafanaFilter.query.toLowerCase())) return false;
+      }
+      if (grafanaFilter.tag) {
+        const tags = (item.tags || []).map(tag => tag.toLowerCase());
+        if (!tags.some(tag => tag.includes(grafanaFilter.tag.toLowerCase()))) return false;
+      }
+      return true;
+    });
+    const rows = filteredItems.map(item => ([
+      iconCell('📊', item.title || item.uid),
+      item.title || '-',
+      item.folderTitle || '-',
+      (item.tags || []).join(', ') || '-',
+      `<button class="button" data-action="grafana-open" data-uid="${item.uid}">${t('查看')}</button>`
+    ]));
+    const table = rows.length
+      ? renderTableWithIcons(['', t('名称'), t('文件夹'), 'Tags', t('操作')], rows)
+      : `<div class="kv-empty">${t('暂无数据')}</div>`;
+    const rangeOptions = ['15m', '1h', '6h', '24h', '7d'];
+    const refreshOptions = ['off', '5s', '10s', '30s', '1m', '5m'];
+    const rangeSelect = rangeOptions.map(opt => `<option value="${opt}" ${state.monitoring.grafanaRange === opt ? 'selected' : ''}>${opt}</option>`).join('');
+    const refreshSelect = refreshOptions.map(opt => `<option value="${opt}" ${state.monitoring.grafanaRefresh === opt ? 'selected' : ''}>${opt}</option>`).join('');
+    const folderSelect = [''].concat(folders).map(opt => `<option value="${opt}" ${grafanaFilter.folder === opt ? 'selected' : ''}>${opt || t('全部')}</option>`).join('');
+    const vars = state.monitoring.grafanaVars || { namespace: '', service: '', pod: '', node: '' };
+    const toolbar = `
+      <div class="toolbar">
+        <input id="grafana-filter-query" type="search" placeholder="${t('关键词')}" value="${grafanaFilter.query || ''}" />
+        <select id="grafana-filter-folder">${folderSelect}</select>
+        <input id="grafana-filter-tag" type="search" placeholder="${t('标签')}" value="${grafanaFilter.tag || ''}" />
+        <button class="button" id="grafana-filter-apply">${t('筛选')}</button>
+        <span>${t('时间范围')}</span>
+        <select id="grafana-range">${rangeSelect}</select>
+        <span>${t('刷新频率')}</span>
+        <select id="grafana-refresh">${refreshSelect}</select>
+        <label class="checkbox"><input id="grafana-proxy" type="checkbox" ${state.monitoring.grafanaProxy ? 'checked' : ''} /> ${t('使用代理')}</label>
+        <span>${t('Grafana 变量')}</span>
+        <input id="grafana-var-namespace" type="text" placeholder="${t('命名空间')}" value="${vars.namespace || ''}" />
+        <input id="grafana-var-service" type="text" placeholder="${t('服务')}" value="${vars.service || ''}" />
+        <input id="grafana-var-pod" type="text" placeholder="Pod" value="${vars.pod || ''}" />
+        <input id="grafana-var-node" type="text" placeholder="${t('节点')}" value="${vars.node || ''}" />
+        <button class="button" id="grafana-apply">${t('应用')}</button>
+      </div>
+    `;
+    let iframeUrl = '';
+    if (state.monitoring.grafanaUid) {
+      const base = grafana.url.replace(/\/$/, '');
+      const params = new URLSearchParams();
+      params.set('kiosk', 'tv');
+      params.set('from', `now-${state.monitoring.grafanaRange}`);
+      params.set('to', 'now');
+      if (state.monitoring.grafanaRefresh && state.monitoring.grafanaRefresh !== 'off') {
+        params.set('refresh', state.monitoring.grafanaRefresh);
+      }
+      const varEntries = [
+        ['namespace', vars.namespace],
+        ['service', vars.service],
+        ['pod', vars.pod],
+        ['node', vars.node]
+      ];
+      varEntries.forEach(([key, value]) => {
+        if (value) params.set(`var-${key}`, value);
+      });
+      if (state.monitoring.grafanaProxy) {
+        iframeUrl = `${API_BASE}/monitoring/grafana/proxy/d/${state.monitoring.grafanaUid}?${params.toString()}`;
+      } else {
+        iframeUrl = `${base}/d/${state.monitoring.grafanaUid}?${params.toString()}`;
+      }
+    }
+    const embed = `
+      <div class="card" style="margin-top:16px;">
+        <h4>Grafana</h4>
+        ${iframeUrl ? `<iframe class="grafana-frame" src="${iframeUrl}" loading="lazy"></iframe>` : `<div class="kv-empty">${t('请选择一个 Dashboard')}</div>`}
+      </div>
+    `;
+    panel.innerHTML = `${toolbar}<div class="card">${table}</div>${embed}`;
+    content.querySelectorAll('button[data-action="grafana-open"]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.monitoring.grafanaUid = btn.dataset.uid;
+        renderMonitoringGrafana();
+      });
+    });
+    const filterQueryEl = document.getElementById('grafana-filter-query');
+    const filterFolderEl = document.getElementById('grafana-filter-folder');
+    const filterTagEl = document.getElementById('grafana-filter-tag');
+    const filterApplyEl = document.getElementById('grafana-filter-apply');
+    if (filterQueryEl) {
+      filterQueryEl.addEventListener('input', (e) => {
+        state.monitoring.grafanaFilter.query = e.target.value;
+      });
+    }
+    if (filterFolderEl) {
+      filterFolderEl.addEventListener('change', (e) => {
+        state.monitoring.grafanaFilter.folder = e.target.value;
+      });
+    }
+    if (filterTagEl) {
+      filterTagEl.addEventListener('input', (e) => {
+        state.monitoring.grafanaFilter.tag = e.target.value;
+      });
+    }
+    if (filterApplyEl) {
+      filterApplyEl.addEventListener('click', () => {
+        renderMonitoringGrafana();
+      });
+    }
+    const rangeEl = document.getElementById('grafana-range');
+    const refreshEl = document.getElementById('grafana-refresh');
+    const proxyEl = document.getElementById('grafana-proxy');
+    const applyEl = document.getElementById('grafana-apply');
+    if (rangeEl) {
+      rangeEl.addEventListener('change', (e) => {
+        state.monitoring.grafanaRange = e.target.value;
+        renderMonitoringGrafana();
+      });
+    }
+    if (refreshEl) {
+      refreshEl.addEventListener('change', (e) => {
+        state.monitoring.grafanaRefresh = e.target.value;
+        renderMonitoringGrafana();
+      });
+    }
+    if (proxyEl) {
+      proxyEl.addEventListener('change', (e) => {
+        state.monitoring.grafanaProxy = e.target.checked;
+        renderMonitoringGrafana();
+      });
+    }
+    if (applyEl) {
+      applyEl.addEventListener('click', () => {
+        state.monitoring.grafanaVars = {
+          namespace: (document.getElementById('grafana-var-namespace').value || '').trim(),
+          service: (document.getElementById('grafana-var-service').value || '').trim(),
+          pod: (document.getElementById('grafana-var-pod').value || '').trim(),
+          node: (document.getElementById('grafana-var-node').value || '').trim()
+        };
+        renderMonitoringGrafana();
+      });
+    }
+  } catch (err) {
+    panel.innerHTML = `<div class="card">${t('加载失败')}: ${err.message}</div>`;
+  }
+}
+
+async function renderMonitoringAlerts() {
+  const panel = document.getElementById('monitoring-panel');
+  panel.innerHTML = `<div class="card">${t('加载中')}...</div>`;
+  try {
+    if (!state.monitoring.alertFilters) {
+      state.monitoring.alertFilters = { severity: '', status: '', namespace: '', service: '', query: '' };
+    }
+    const [data, nsResp] = await Promise.all([
+      fetchJSON('/monitoring/alerts/active'),
+      fetchJSON('/namespaces').catch(() => ({ items: [] }))
+    ]);
+    if (!data.configured) {
+      panel.innerHTML = `<div class="card">${t('未配置 Alertmanager 数据源')}</div>`;
+      return;
+    }
+    const namespaces = nsResp.items || [];
+    const filters = state.monitoring.alertFilters;
+    const items = data.items || [];
+    const filtered = items.filter(alert => {
+      if (filters.severity) {
+        const sev = normalizeSeverity(alert.severity);
+        if (sev !== filters.severity) return false;
+      }
+      if (filters.status) {
+        const status = (alert.status || '').toLowerCase();
+        if (status !== filters.status) return false;
+      }
+      if (filters.namespace) {
+        const ns = alertLabelValue(alert, ['namespace', 'kubernetes_namespace', 'kube_namespace']);
+        if (ns !== filters.namespace) return false;
+      }
+      if (filters.service) {
+        const svc = alertLabelValue(alert, ['service', 'app', 'app_kubernetes_io_name', 'kube_service', 'job']);
+        if (!svc || !svc.toLowerCase().includes(filters.service.toLowerCase())) return false;
+      }
+      if (filters.query) {
+        const q = filters.query.toLowerCase();
+        const text = [
+          alert.name || '',
+          JSON.stringify(alert.labels || {}),
+          JSON.stringify(alert.annotations || {})
+        ].join(' ').toLowerCase();
+        if (!text.includes(q)) return false;
+      }
+      return true;
+    });
+    const now = Date.now();
+    const rows = filtered.map(alert => {
+      const status = alert.status || 'firing';
+      const severity = alert.severity || 'info';
+      const resource = alertLabelValue(alert, ['service', 'pod', 'node', 'instance', 'job', 'app']);
+      const ns = alertLabelValue(alert, ['namespace', 'kubernetes_namespace', 'kube_namespace']);
+      const start = alert.starts_at ? new Date(alert.starts_at).getTime() : null;
+      const end = alert.ends_at ? new Date(alert.ends_at).getTime() : null;
+      const resolved = (status || '').toLowerCase() === 'resolved';
+      const durationMs = start ? (resolved && end ? (end - start) : (now - start)) : null;
+      const lastAt = alert.ends_at || alert.starts_at;
+      const triggerCount = alert.trigger_count ? String(alert.trigger_count) : '-';
+      const actions = buildActionMenu([
+        { label: t('详情'), action: 'monitoring-alert-detail', attrs: { id: alert.fingerprint } },
+        ...(state.role === 'admin' ? [
+          { label: t('指派'), action: 'monitoring-alert-assign', attrs: { id: alert.fingerprint, assignee: alert.assigned_to || '' } },
+          { label: t('添加记录'), action: 'monitoring-alert-note', attrs: { id: alert.fingerprint } },
+          { label: t('确认'), action: 'monitoring-alert-ack', attrs: { id: alert.fingerprint } },
+          { label: t('静默'), action: 'monitoring-alert-silence', attrs: { id: alert.fingerprint, labels: encodeURIComponent(JSON.stringify(alert.labels || {})) } },
+          { label: t('关闭'), action: 'monitoring-alert-resolve', attrs: { id: alert.fingerprint } }
+        ] : [])
+      ]);
+      return [
+        severityBadge(severity),
+        alert.name || '-',
+        alertStatusBadge(status),
+        triggerCount,
+        resource || '-',
+        ns || '-',
+        formatDateTime(alert.starts_at),
+        formatDateTime(lastAt),
+        formatDurationMs(durationMs),
+        alert.assigned_to || '-',
+        actions || '-'
+      ];
+    });
+    const table = rows.length
+      ? renderTableWithIcons(['', t('告警'), t('状态'), t('触发次数'), t('关联资源'), t('命名空间'), t('首次触发'), t('最近触发'), t('持续时长'), t('责任人'), t('操作')], rows)
+      : `<div class="kv-empty">${t('暂无告警')}</div>`;
+    const severityOptions = ['', 'P1', 'P2', 'P3'];
+    const statusOptions = [
+      { value: '', label: t('全部') },
+      { value: 'firing', label: t('触发中') },
+      { value: 'acked', label: t('已确认') },
+      { value: 'silenced', label: t('静默中') },
+      { value: 'resolved', label: t('已恢复') }
+    ];
+    const nsOptions = [''].concat(namespaces);
+    const toolbar = `
+      <div class="toolbar">
+        <select id="monitoring-alert-severity">
+          ${severityOptions.map(opt => `<option value="${opt}" ${filters.severity === opt ? 'selected' : ''}>${opt || t('全部')}</option>`).join('')}
+        </select>
+        <select id="monitoring-alert-status">
+          ${statusOptions.map(opt => `<option value="${opt.value}" ${filters.status === opt.value ? 'selected' : ''}>${opt.label}</option>`).join('')}
+        </select>
+        <select id="monitoring-alert-namespace">
+          ${nsOptions.map(opt => `<option value="${opt}" ${filters.namespace === opt ? 'selected' : ''}>${opt || t('全部')}</option>`).join('')}
+        </select>
+        <input id="monitoring-alert-service" type="search" placeholder="${t('服务')}" value="${filters.service || ''}" />
+        <input id="monitoring-alert-query" type="search" placeholder="${t('关键词')}" value="${filters.query || ''}" />
+        <button class="button" id="monitoring-alert-filter">${t('筛选')}</button>
+        <button class="button" id="monitoring-alert-refresh">${t('刷新')}</button>
+      </div>
+    `;
+    panel.innerHTML = `${toolbar}<div class="card">${table}</div>`;
+    document.getElementById('monitoring-alert-filter').addEventListener('click', () => {
+      renderMonitoringAlerts();
+    });
+    document.getElementById('monitoring-alert-refresh').addEventListener('click', () => {
+      renderMonitoringAlerts();
+    });
+    document.getElementById('monitoring-alert-severity').addEventListener('change', (e) => {
+      state.monitoring.alertFilters.severity = e.target.value;
+    });
+    document.getElementById('monitoring-alert-status').addEventListener('change', (e) => {
+      state.monitoring.alertFilters.status = e.target.value;
+    });
+    document.getElementById('monitoring-alert-namespace').addEventListener('change', (e) => {
+      state.monitoring.alertFilters.namespace = e.target.value;
+    });
+    document.getElementById('monitoring-alert-service').addEventListener('input', (e) => {
+      state.monitoring.alertFilters.service = e.target.value;
+    });
+    document.getElementById('monitoring-alert-query').addEventListener('input', (e) => {
+      state.monitoring.alertFilters.query = e.target.value;
+    });
+    document.getElementById('monitoring-alert-service').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        renderMonitoringAlerts();
+      }
+    });
+    document.getElementById('monitoring-alert-query').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        renderMonitoringAlerts();
+      }
+    });
+    content.querySelectorAll('button[data-action="monitoring-alert-ack"]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        try {
+          await requestJSON(`/monitoring/alerts/${btn.dataset.id}/ack`, { method: 'POST' });
+          renderMonitoringAlerts();
+        } catch (err) {
+          openModal(t('操作失败'), err.message);
+        }
+      });
+    });
+    content.querySelectorAll('button[data-action="monitoring-alert-resolve"]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        try {
+          await requestJSON(`/monitoring/alerts/${btn.dataset.id}/resolve`, { method: 'POST' });
+          renderMonitoringAlerts();
+        } catch (err) {
+          openModal(t('操作失败'), err.message);
+        }
+      });
+    });
+    content.querySelectorAll('button[data-action="monitoring-alert-silence"]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const labels = JSON.parse(decodeURIComponent(btn.dataset.labels || '%7B%7D'));
+        openMonitoringSilenceModal(btn.dataset.id, labels);
+      });
+    });
+    content.querySelectorAll('button[data-action="monitoring-alert-assign"]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const item = items.find(alert => alert.fingerprint === btn.dataset.id);
+        if (item) openMonitoringAssignModal(item);
+      });
+    });
+    content.querySelectorAll('button[data-action="monitoring-alert-note"]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const item = items.find(alert => alert.fingerprint === btn.dataset.id);
+        if (item) openMonitoringNoteModal(item);
+      });
+    });
+    content.querySelectorAll('button[data-action="monitoring-alert-detail"]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const item = items.find(alert => alert.fingerprint === btn.dataset.id);
+        if (item) openMonitoringAlertDetail(item);
+      });
+    });
+    scheduleMonitoringAlertRefresh();
+  } catch (err) {
+    panel.innerHTML = `<div class="card">${t('加载失败')}: ${err.message}</div>`;
+  }
+}
+
+function scheduleMonitoringAlertRefresh() {
+  if (state.monitoring.alertTimer) {
+    clearTimeout(state.monitoring.alertTimer);
+  }
+  state.monitoring.alertTimer = setTimeout(() => {
+    if (state.view === 'monitoring' && state.monitoring.tab === 'alerts') {
+      renderMonitoringAlerts();
+    }
+  }, 30000);
+}
+
+async function renderMonitoringRules() {
+  const panel = document.getElementById('monitoring-panel');
+  panel.innerHTML = `<div class="card">${t('加载中')}...</div>`;
+  try {
+    const [data, channelData] = await Promise.all([
+      fetchJSON('/monitoring/alerts/rules'),
+      fetchJSON('/monitoring/alerts/channels').catch(() => ({ items: [] }))
+    ]);
+    const items = data.items || [];
+    const channels = channelData.items || [];
+    const channelMap = {};
+    channels.forEach(ch => { channelMap[ch.id] = ch.name || ch.id; });
+    const ruleMap = Object.fromEntries(items.map(rule => [rule.id, rule]));
+    if (!state.monitoring.ruleFilter) {
+      state.monitoring.ruleFilter = { channel: '' };
+    }
+    const ruleFilter = state.monitoring.ruleFilter;
+    const channelOptions = [
+      { id: '', name: t('全部') },
+      { id: '__none__', name: t('未绑定') },
+      ...channels.map(ch => ({ id: ch.id, name: ch.name || ch.id }))
+    ];
+    const visibleItems = items.filter(rule => {
+      if (!ruleFilter.channel) return true;
+      if (ruleFilter.channel === '__none__') return !(rule.channel_ids && rule.channel_ids.length);
+      return (rule.channel_ids || []).includes(ruleFilter.channel);
+    });
+    const selection = state.monitoring.ruleSelection || {};
+    const selectedIds = items.filter(rule => selection[rule.id]).map(rule => rule.id);
+    const allSelected = visibleItems.length > 0 && visibleItems.every(rule => selection[rule.id]);
+    const rows = visibleItems.map(rule => {
+      const channelNames = (rule.channel_ids || []).map(id => channelMap[id] || id);
+      let channelText = '-';
+      if (channelNames.length > 0) {
+        channelText = channelNames.length > 2
+          ? `${channelNames.slice(0, 2).join(', ')} +${channelNames.length - 2}`
+          : channelNames.join(', ');
+      }
+      const actionItems = [
+        ...(state.role === 'admin' ? [
+          { label: rule.enabled ? t('禁用规则') : t('启用规则'), action: 'monitoring-rule-toggle', attrs: { id: rule.id, enabled: String(!rule.enabled) } },
+          { label: t('绑定媒介'), action: 'monitoring-rule-bind-one', attrs: { id: rule.id } },
+          { label: t('清空媒介'), action: 'monitoring-rule-clear-channels-one', attrs: { id: rule.id } },
+          { label: t('编辑'), action: 'monitoring-rule-edit', attrs: { id: rule.id } },
+          { label: t('删除'), action: 'monitoring-rule-delete', attrs: { id: rule.id } }
+        ] : [])
+      ];
+      const actions = actionItems.length ? buildActionMenu(actionItems) : '-';
+      return [
+        `<input type="checkbox" class="rule-select" data-id="${rule.id}" ${selection[rule.id] ? 'checked' : ''} />`,
+        iconCell('📌', rule.scope || 'cluster'),
+        rule.name,
+        severityBadge(rule.severity || 'P2'),
+        rule.scope || '-',
+        rule.namespace || '-',
+        channelText,
+        `<span class="mono">${rule.expr || '-'}</span>`,
+        rule.for || '-',
+        rule.enabled ? badge('Ready', t('启用')) : badge('Unknown', t('禁用')),
+        actions
+      ];
+    });
+    const toolbar = `
+      <div class="toolbar">
+        ${state.role === 'admin' ? `<button class="button primary" id="monitoring-rule-add">${t('新增规则')}</button>` : ''}
+        ${state.role === 'admin' ? `<button class="button" id="monitoring-rule-enable">${t('批量启用')}</button>` : ''}
+        ${state.role === 'admin' ? `<button class="button" id="monitoring-rule-disable">${t('批量禁用')}</button>` : ''}
+        ${state.role === 'admin' ? `<button class="button" id="monitoring-rule-delete">${t('批量删除')}</button>` : ''}
+        ${state.role === 'admin' ? `<button class="button" id="monitoring-rule-bind">${t('批量绑定媒介')}</button>` : ''}
+        ${state.role === 'admin' ? `<button class="button" id="monitoring-rule-clear-channels">${t('批量清空媒介')}</button>` : ''}
+        ${state.role === 'admin' ? `<button class="button" id="monitoring-rule-clear">${t('清空选择')}</button>` : ''}
+        <button class="button" id="monitoring-rule-export-csv">${t('导出映射 CSV')}</button>
+        <button class="button" id="monitoring-rule-export-json">${t('导出映射 JSON')}</button>
+        <select id="monitoring-rule-channel-filter">
+          ${channelOptions.map(opt => `<option value="${opt.id}" ${opt.id === ruleFilter.channel ? 'selected' : ''}>${opt.name}</option>`).join('')}
+        </select>
+        <span>${t('已选择')}: ${selectedIds.length}</span>
+      </div>
+    `;
+    const table = rows.length
+      ? renderTableWithIcons([`<input type="checkbox" id="monitoring-rule-select-all" ${allSelected ? 'checked' : ''} />`, '', t('名称'), t('严重级别'), t('范围'), t('命名空间'), t('通知媒介'), t('表达式'), t('持续时间'), t('状态'), t('操作')], rows)
+      : `<div class="kv-empty">${t('暂无数据')}</div>`;
+    panel.innerHTML = `${toolbar}<div class="card">${table}</div>`;
+    const mapping = buildRuleChannelMapping(items, channelMap);
+    const meta = getExportMeta();
+    const exportCsvBtn = document.getElementById('monitoring-rule-export-csv');
+    if (exportCsvBtn) {
+      exportCsvBtn.addEventListener('click', () => {
+        downloadCSVWithMeta('rule-channel-mapping.csv', mapping.headers, mapping.rows, meta);
+      });
+    }
+    const exportJsonBtn = document.getElementById('monitoring-rule-export-json');
+    if (exportJsonBtn) {
+      exportJsonBtn.addEventListener('click', () => {
+        downloadText('rule-channel-mapping.json', JSON.stringify({ meta, items: mapping.list }, null, 2));
+      });
+    }
+    if (state.role === 'admin') {
+      const addBtn = document.getElementById('monitoring-rule-add');
+      if (addBtn) addBtn.addEventListener('click', () => openMonitoringRuleModal());
+      const enableBtn = document.getElementById('monitoring-rule-enable');
+      if (enableBtn) enableBtn.addEventListener('click', async () => {
+        if (selectedIds.length === 0) {
+          openModal(t('提示'), t('请选择规则'));
+          return;
+        }
+        await Promise.all(selectedIds.map(id => {
+          const rule = ruleMap[id];
+          if (!rule) return Promise.resolve();
+          return requestJSON(`/monitoring/alerts/rules/${id}`, {
+            method: 'PUT',
+            body: JSON.stringify(buildRulePayload(rule, { enabled: true }))
+          });
+        }));
+        state.monitoring.ruleSelection = {};
+        renderMonitoringRules();
+      });
+      const disableBtn = document.getElementById('monitoring-rule-disable');
+      if (disableBtn) disableBtn.addEventListener('click', async () => {
+        if (selectedIds.length === 0) {
+          openModal(t('提示'), t('请选择规则'));
+          return;
+        }
+        await Promise.all(selectedIds.map(id => {
+          const rule = ruleMap[id];
+          if (!rule) return Promise.resolve();
+          return requestJSON(`/monitoring/alerts/rules/${id}`, {
+            method: 'PUT',
+            body: JSON.stringify(buildRulePayload(rule, { enabled: false }))
+          });
+        }));
+        state.monitoring.ruleSelection = {};
+        renderMonitoringRules();
+      });
+      const deleteBtn = document.getElementById('monitoring-rule-delete');
+      if (deleteBtn) deleteBtn.addEventListener('click', () => {
+        if (selectedIds.length === 0) {
+          openModal(t('提示'), t('请选择规则'));
+          return;
+        }
+        openConfirmModal({
+          title: t('删除'),
+          message: t('确认删除选中规则？'),
+          confirmText: t('删除'),
+          onConfirm: async () => {
+            await Promise.all(selectedIds.map(id => requestJSON(`/monitoring/alerts/rules/${id}`, { method: 'DELETE' })));
+            state.monitoring.ruleSelection = {};
+            renderMonitoringRules();
+          }
+        });
+      });
+      const bindBtn = document.getElementById('monitoring-rule-bind');
+      if (bindBtn) bindBtn.addEventListener('click', () => {
+        if (selectedIds.length === 0) {
+          openModal(t('提示'), t('请选择规则'));
+          return;
+        }
+        const selectedRules = selectedIds.map(id => ruleMap[id]).filter(Boolean);
+        openMonitoringRuleBindModal(selectedRules, channels);
+      });
+      const clearChannelsBtn = document.getElementById('monitoring-rule-clear-channels');
+      if (clearChannelsBtn) clearChannelsBtn.addEventListener('click', () => {
+        if (selectedIds.length === 0) {
+          openModal(t('提示'), t('请选择规则'));
+          return;
+        }
+        openConfirmModal({
+          title: t('清空'),
+          message: t('确认清空选中规则的媒介绑定？'),
+          confirmText: t('清空'),
+          onConfirm: async () => {
+            await Promise.all(selectedIds.map(id => {
+              const rule = ruleMap[id];
+              if (!rule) return Promise.resolve();
+              return requestJSON(`/monitoring/alerts/rules/${id}`, {
+                method: 'PUT',
+                body: JSON.stringify(buildRulePayload(rule, { channel_ids: [] }))
+              });
+            }));
+            state.monitoring.ruleSelection = {};
+            renderMonitoringRules();
+          }
+        });
+      });
+      const clearBtn = document.getElementById('monitoring-rule-clear');
+      if (clearBtn) clearBtn.addEventListener('click', () => {
+        state.monitoring.ruleSelection = {};
+        renderMonitoringRules();
+      });
+    }
+    const selectAll = document.getElementById('monitoring-rule-select-all');
+    if (selectAll) {
+      selectAll.addEventListener('change', (e) => {
+        const next = { ...(state.monitoring.ruleSelection || {}) };
+        if (e.target.checked) {
+          visibleItems.forEach(rule => { next[rule.id] = true; });
+        } else {
+          visibleItems.forEach(rule => { delete next[rule.id]; });
+        }
+        state.monitoring.ruleSelection = next;
+        renderMonitoringRules();
+      });
+    }
+    panel.querySelectorAll('input.rule-select').forEach(input => {
+      input.addEventListener('change', (e) => {
+        const id = e.target.dataset.id;
+        if (!state.monitoring.ruleSelection) {
+          state.monitoring.ruleSelection = {};
+        }
+        if (e.target.checked) {
+          state.monitoring.ruleSelection[id] = true;
+        } else {
+          delete state.monitoring.ruleSelection[id];
+        }
+      });
+    });
+    const channelFilterEl = document.getElementById('monitoring-rule-channel-filter');
+    if (channelFilterEl) {
+      channelFilterEl.addEventListener('change', (e) => {
+        state.monitoring.ruleFilter.channel = e.target.value;
+        renderMonitoringRules();
+      });
+    }
+    content.querySelectorAll('button[data-action="monitoring-rule-toggle"]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        try {
+          const rule = ruleMap[btn.dataset.id];
+          const enabled = btn.dataset.enabled === 'true';
+          if (rule) {
+            await requestJSON(`/monitoring/alerts/rules/${btn.dataset.id}`, {
+              method: 'PUT',
+              body: JSON.stringify(buildRulePayload(rule, { enabled }))
+            });
+          } else {
+            await requestJSON(`/monitoring/alerts/rules/${btn.dataset.id}`, {
+              method: 'PUT',
+              body: JSON.stringify({ enabled })
+            });
+          }
+          renderMonitoringRules();
+        } catch (err) {
+          openModal(t('操作失败'), err.message);
+        }
+      });
+    });
+    content.querySelectorAll('button[data-action="monitoring-rule-edit"]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const item = items.find(rule => rule.id === btn.dataset.id);
+        if (item) openMonitoringRuleModal(item);
+      });
+    });
+    content.querySelectorAll('button[data-action="monitoring-rule-delete"]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        openConfirmModal({
+          title: t('删除'),
+          message: t('确认删除该规则？'),
+          confirmText: t('删除'),
+          onConfirm: async () => {
+            try {
+              await requestJSON(`/monitoring/alerts/rules/${btn.dataset.id}`, { method: 'DELETE' });
+              renderMonitoringRules();
+            } catch (err) {
+              openModal(t('删除失败'), err.message);
+            }
+          }
+        });
+      });
+    });
+    content.querySelectorAll('button[data-action="monitoring-rule-bind-one"]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const rule = ruleMap[btn.dataset.id];
+        if (rule) {
+          openMonitoringRuleBindModal([rule], channels);
+        }
+      });
+    });
+    content.querySelectorAll('button[data-action="monitoring-rule-clear-channels-one"]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const rule = ruleMap[btn.dataset.id];
+        if (!rule) return;
+        openConfirmModal({
+          title: t('清空'),
+          message: t('确认清空该规则的媒介绑定？'),
+          confirmText: t('清空'),
+          onConfirm: async () => {
+            try {
+              await requestJSON(`/monitoring/alerts/rules/${btn.dataset.id}`, {
+                method: 'PUT',
+                body: JSON.stringify(buildRulePayload(rule, { channel_ids: [] }))
+              });
+              renderMonitoringRules();
+            } catch (err) {
+              openModal(t('操作失败'), err.message);
+            }
+          }
+        });
+      });
+    });
+  } catch (err) {
+    panel.innerHTML = `<div class="card">${t('加载失败')}: ${err.message}</div>`;
+  }
+}
+
+async function openMonitoringRuleModal(rule = null) {
+  const isEdit = !!rule;
+  const channelResp = await fetchJSON('/monitoring/alerts/channels').catch(() => ({ items: [] }));
+  const channels = channelResp.items || [];
+  const selectedChannels = new Set(rule?.channel_ids || []);
+  const channelOptions = channels.length
+    ? channels.map(ch => `
+        <label class="checkbox">
+          <input type="checkbox" class="rule-channel" value="${ch.id}" ${selectedChannels.has(ch.id) ? 'checked' : ''} />
+          ${escapeHTML(ch.name || ch.id)} (${escapeHTML(ch.type || '-')})
+        </label>
+      `).join('')
+    : `<div class="kv-empty">${t('暂无数据')}</div>`;
+  const templates = [
+    { key: 'custom', name: t('自定义') },
+    {
+      key: 'node_cpu',
+      name: t('节点 CPU 使用率 > 85%'),
+      scope: 'node',
+      severity: 'P2',
+      for: '5m',
+      expr: '100 - (avg(rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 85',
+      labels: { team: 'platform', scope: 'node' },
+      annotations: {
+        summary: t('节点 CPU 使用率过高'),
+        description: t('节点 {{ $labels.instance }} CPU 使用率持续 5m 超过 85%'),
+        runbook_url: 'https://runbook.example.com/node-cpu'
+      }
+    },
+    {
+      key: 'node_mem',
+      name: t('节点内存使用率 > 90%'),
+      scope: 'node',
+      severity: 'P2',
+      for: '5m',
+      expr: '100 * (1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) > 90',
+      labels: { team: 'platform', scope: 'node' },
+      annotations: {
+        summary: t('节点内存使用率过高'),
+        description: t('节点 {{ $labels.instance }} 内存使用率持续 5m 超过 90%'),
+        runbook_url: 'https://runbook.example.com/node-memory'
+      }
+    },
+    {
+      key: 'pod_restarts',
+      name: t('Pod 重启次数 > 3/5m'),
+      scope: 'pod',
+      severity: 'P1',
+      for: '5m',
+      expr: 'increase(kube_pod_container_status_restarts_total[5m]) > 3',
+      labels: { team: 'platform', scope: 'pod' },
+      annotations: {
+        summary: t('Pod 重启次数过多'),
+        description: t('Pod {{ $labels.pod }} 5 分钟内重启次数超过 3'),
+        runbook_url: 'https://runbook.example.com/pod-restarts'
+      }
+    },
+    {
+      key: 'svc_5xx',
+      name: t('服务 5xx 错误率 > 5%'),
+      scope: 'service',
+      severity: 'P1',
+      for: '3m',
+      expr: '100 * sum(rate(http_requests_total{status=~"5.."}[5m])) / sum(rate(http_requests_total[5m])) > 5',
+      labels: { team: 'platform', scope: 'service' },
+      annotations: {
+        summary: t('服务 5xx 错误率过高'),
+        description: t('服务 {{ $labels.service }} 5xx 错误率持续 3m 超过 5%'),
+        runbook_url: 'https://runbook.example.com/service-5xx'
+      }
+    },
+    {
+      key: 'p95_latency',
+      name: t('P95 延迟 > 0.8s'),
+      scope: 'service',
+      severity: 'P2',
+      for: '5m',
+      expr: 'histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le)) > 0.8',
+      labels: { team: 'platform', scope: 'service' },
+      annotations: {
+        summary: t('P95 延迟过高'),
+        description: t('服务 {{ $labels.service }} P95 延迟持续 5m 超过 0.8s'),
+        runbook_url: 'https://runbook.example.com/service-latency'
+      }
+    }
+  ];
+  const body = `
+    <form id="monitoring-rule-form">
+      <div class="form-grid">
+        <div class="form-row">
+          <label>${t('模板')}</label>
+          <select id="monitoring-rule-template">
+            ${templates.map(item => `<option value="${item.key}">${item.name}</option>`).join('')}
+          </select>
+        </div>
+        <div class="form-row">
+          <label>${t('名称')}</label>
+          <input id="monitoring-rule-name" type="text" value="${rule?.name || ''}" required />
+        </div>
+        <div class="form-row">
+          <label>${t('范围')}</label>
+          <select id="monitoring-rule-scope">
+            <option value="cluster" ${rule?.scope === 'cluster' ? 'selected' : ''}>Cluster</option>
+            <option value="node" ${rule?.scope === 'node' ? 'selected' : ''}>Node</option>
+            <option value="service" ${rule?.scope === 'service' ? 'selected' : ''}>Service</option>
+            <option value="pod" ${rule?.scope === 'pod' ? 'selected' : ''}>Pod</option>
+            <option value="namespace" ${rule?.scope === 'namespace' ? 'selected' : ''}>Namespace</option>
+            <option value="workload" ${rule?.scope === 'workload' ? 'selected' : ''}>Workload</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label>${t('命名空间')}</label>
+          <input id="monitoring-rule-namespace" type="text" value="${rule?.namespace || ''}" placeholder="monitoring" />
+        </div>
+        <div class="form-row">
+          <label>${t('严重级别')}</label>
+          <select id="monitoring-rule-severity">
+            <option value="P1" ${rule?.severity === 'P1' ? 'selected' : ''}>P1</option>
+            <option value="P2" ${rule?.severity === 'P2' || !rule?.severity ? 'selected' : ''}>P2</option>
+            <option value="P3" ${rule?.severity === 'P3' ? 'selected' : ''}>P3</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label>${t('持续时间')}</label>
+          <input id="monitoring-rule-for" type="text" value="${rule?.for || '5m'}" placeholder="5m" />
+        </div>
+        <div class="form-row">
+          <label>${t('表达式')}</label>
+          <textarea id="monitoring-rule-expr" placeholder="PromQL">${rule?.expr || ''}</textarea>
+        </div>
+        <div class="form-row">
+          <button class="button" type="button" id="monitoring-rule-check">${t('校验')}</button>
+          <div id="monitoring-rule-preview" class="form-hint"></div>
+        </div>
+        <div class="form-row">
+          <label>${t('标签')}</label>
+          <input id="monitoring-rule-labels" type="text" value="${stringifyKeyValue(rule?.labels)}" placeholder="team=platform,service=api" />
+        </div>
+        <div class="form-row">
+          <label>${t('注解')}</label>
+          <input id="monitoring-rule-annotations" type="text" value="${stringifyKeyValue(rule?.annotations)}" placeholder="summary=...,runbook_url=..." />
+        </div>
+        <div class="form-row span-full">
+          <label>${t('通知媒介')}</label>
+          <div class="checkbox-list" id="monitoring-rule-channels">
+            ${channelOptions}
+          </div>
+        </div>
+        <div class="form-row checkbox-row">
+          <label><input id="monitoring-rule-enabled" type="checkbox" ${rule?.enabled ? 'checked' : ''} /> ${t('启用')}</label>
+        </div>
+      </div>
+      <div id="monitoring-rule-error" class="form-error hidden"></div>
+      <div class="form-actions">
+        <button class="button" type="button" id="monitoring-rule-cancel">${t('取消')}</button>
+        <button class="button primary" type="submit">${t('保存')}</button>
+      </div>
+    </form>
+  `;
+  openModal(isEdit ? t('编辑规则') : t('新增规则'), body, true, null, '📌');
+  const templateSelect = document.getElementById('monitoring-rule-template');
+  if (templateSelect) {
+    templateSelect.value = 'custom';
+    templateSelect.addEventListener('change', () => {
+      const selected = templates.find(item => item.key === templateSelect.value);
+      if (!selected || selected.key === 'custom') return;
+      document.getElementById('monitoring-rule-name').value = selected.name.replace(/（.*?）/g, '') || selected.name;
+      document.getElementById('monitoring-rule-scope').value = selected.scope || 'cluster';
+      document.getElementById('monitoring-rule-severity').value = selected.severity || 'P2';
+      document.getElementById('monitoring-rule-for').value = selected.for || '5m';
+      document.getElementById('monitoring-rule-expr').value = selected.expr || '';
+      document.getElementById('monitoring-rule-labels').value = stringifyKeyValue(selected.labels);
+      document.getElementById('monitoring-rule-annotations').value = stringifyKeyValue(selected.annotations);
+    });
+  }
+  const checkBtn = document.getElementById('monitoring-rule-check');
+  const previewEl = document.getElementById('monitoring-rule-preview');
+  if (checkBtn && previewEl) {
+    checkBtn.addEventListener('click', async () => {
+      const expr = document.getElementById('monitoring-rule-expr').value.trim();
+      if (!expr) {
+        previewEl.textContent = t('表达式必填');
+        return;
+      }
+      previewEl.textContent = `${t('加载中')}...`;
+      try {
+        const resp = await fetchJSON(`/monitoring/metrics?query=${encodeURIComponent(expr)}`);
+        const resultType = resp?.data?.resultType || '-';
+        const result = resp?.data?.result || [];
+        const count = Array.isArray(result) ? result.length : 0;
+        let sample = '';
+        if (Array.isArray(result) && result.length > 0) {
+          const first = result[0];
+          if (first?.value?.length > 1) {
+            sample = `${t('预览')}: ${first.value[1]}`;
+          }
+          if (first?.metric && Object.keys(first.metric).length > 0) {
+            const labelText = Object.entries(first.metric).map(([k, v]) => `${k}=${v}`).join(', ');
+            sample = sample ? `${sample} · ${labelText}` : labelText;
+          }
+        }
+        previewEl.textContent = `${t('语法正确')} · ${t('结果类型')}: ${resultType} · ${t('序列数')}: ${count}${sample ? ` · ${sample}` : ''}`;
+      } catch (err) {
+        previewEl.textContent = `${t('语法错误')}: ${err.message}`;
+      }
+    });
+  }
+  document.getElementById('monitoring-rule-cancel').addEventListener('click', closeModal);
+  const form = document.getElementById('monitoring-rule-form');
+  const errorEl = document.getElementById('monitoring-rule-error');
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    errorEl.classList.add('hidden');
+    const name = document.getElementById('monitoring-rule-name').value.trim();
+    const expr = document.getElementById('monitoring-rule-expr').value.trim();
+    if (!name) {
+      errorEl.textContent = t('规则名称必填');
+      errorEl.classList.remove('hidden');
+      return;
+    }
+    if (!expr) {
+      errorEl.textContent = t('表达式必填');
+      errorEl.classList.remove('hidden');
+      return;
+    }
+    const payload = {
+      name,
+      scope: document.getElementById('monitoring-rule-scope').value,
+      namespace: document.getElementById('monitoring-rule-namespace').value.trim(),
+      severity: document.getElementById('monitoring-rule-severity').value,
+      for: document.getElementById('monitoring-rule-for').value.trim() || '5m',
+      expr,
+      labels: parseKeyValue(document.getElementById('monitoring-rule-labels').value),
+      annotations: parseKeyValue(document.getElementById('monitoring-rule-annotations').value),
+      channel_ids: Array.from(document.querySelectorAll('.rule-channel:checked')).map(input => input.value),
+      enabled: document.getElementById('monitoring-rule-enabled').checked
+    };
+    try {
+      if (isEdit) {
+        await requestJSON(`/monitoring/alerts/rules/${rule.id}`, { method: 'PUT', body: JSON.stringify(payload) });
+      } else {
+        await requestJSON('/monitoring/alerts/rules', { method: 'POST', body: JSON.stringify(payload) });
+      }
+      closeModal();
+      renderMonitoringRules();
+    } catch (err) {
+      errorEl.textContent = err.message || t('保存失败');
+      errorEl.classList.remove('hidden');
+    }
+  });
+}
+
+function buildRulePayload(rule, overrides = {}) {
+  const labels = (rule && rule.labels !== undefined) ? rule.labels : null;
+  const annotations = (rule && rule.annotations !== undefined) ? rule.annotations : null;
+  const channelIds = (rule && rule.channel_ids !== undefined) ? rule.channel_ids : null;
+  return {
+    name: rule?.name || '',
+    scope: rule?.scope || '',
+    namespace: rule?.namespace || '',
+    expr: rule?.expr || '',
+    for: rule?.for || '',
+    severity: rule?.severity || '',
+    labels,
+    annotations,
+    channel_ids: channelIds,
+    enabled: !!rule?.enabled,
+    ...overrides
+  };
+}
+
+function intersectChannelIds(rules) {
+  if (!rules || rules.length === 0) return new Set();
+  const first = new Set(rules[0].channel_ids || []);
+  rules.slice(1).forEach(rule => {
+    const next = new Set(rule.channel_ids || []);
+    first.forEach(id => {
+      if (!next.has(id)) first.delete(id);
+    });
+  });
+  return first;
+}
+
+function openMonitoringRuleBindModal(rules, channels) {
+  const common = intersectChannelIds(rules);
+  const options = channels.length
+    ? channels.map(ch => `
+        <label class="checkbox">
+          <input type="checkbox" class="rule-bind-channel" value="${ch.id}" ${common.has(ch.id) ? 'checked' : ''} />
+          ${escapeHTML(ch.name || ch.id)} (${escapeHTML(ch.type || '-')})
+        </label>
+      `).join('')
+    : `<div class="kv-empty">${t('暂无数据')}</div>`;
+  const body = `
+    <form id="monitoring-rule-bind-form">
+      <div class="form-row span-full">
+        <label>${t('通知媒介')}</label>
+        <div class="checkbox-list">
+          ${options}
+        </div>
+        <div class="form-hint">${t('应用到选中规则')}</div>
+      </div>
+      <div id="monitoring-rule-bind-error" class="form-error hidden"></div>
+      <div class="form-actions">
+        <button class="button" type="button" id="monitoring-rule-bind-cancel">${t('取消')}</button>
+        <button class="button primary" type="submit">${t('保存')}</button>
+      </div>
+    </form>
+  `;
+  openModal(t('批量绑定媒介'), body, true, null, '🔗');
+  document.getElementById('monitoring-rule-bind-cancel').addEventListener('click', closeModal);
+  const form = document.getElementById('monitoring-rule-bind-form');
+  const errorEl = document.getElementById('monitoring-rule-bind-error');
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    errorEl.classList.add('hidden');
+    const channelIds = Array.from(document.querySelectorAll('.rule-bind-channel:checked')).map(input => input.value);
+    try {
+      await Promise.all(rules.map(rule => requestJSON(`/monitoring/alerts/rules/${rule.id}`, {
+        method: 'PUT',
+        body: JSON.stringify(buildRulePayload(rule, { channel_ids: channelIds }))
+      })));
+      closeModal();
+      renderMonitoringRules();
+    } catch (err) {
+      errorEl.textContent = err.message || t('保存失败');
+      errorEl.classList.remove('hidden');
+    }
+  });
+}
+
+function openMonitoringSilenceModal(fingerprint, labels) {
+  const body = `
+    <form id="monitoring-silence-form">
+      <div class="form-row">
+        <label>${t('静默时长(分钟)')}</label>
+        <input id="monitoring-silence-duration" type="number" min="1" value="120" />
+      </div>
+      <div class="form-row">
+        <label>${t('备注')}</label>
+        <input id="monitoring-silence-comment" type="text" placeholder="Silenced by KubeVis" />
+      </div>
+      <div id="monitoring-silence-error" class="form-error hidden"></div>
+      <div class="form-actions">
+        <button class="button" type="button" id="monitoring-silence-cancel">${t('取消')}</button>
+        <button class="button primary" type="submit">${t('确认')}</button>
+      </div>
+    </form>
+  `;
+  openModal(t('静默告警'), body, true, null, '🔕');
+  document.getElementById('monitoring-silence-cancel').addEventListener('click', closeModal);
+  const form = document.getElementById('monitoring-silence-form');
+  const errorEl = document.getElementById('monitoring-silence-error');
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    errorEl.classList.add('hidden');
+    const duration = Number.parseInt(document.getElementById('monitoring-silence-duration').value, 10) || 120;
+    const comment = document.getElementById('monitoring-silence-comment').value.trim() || 'Silenced by KubeVis';
+    try {
+      await requestJSON(`/monitoring/alerts/${fingerprint}/silence`, {
+        method: 'POST',
+        body: JSON.stringify({ labels, duration_minutes: duration, comment })
+      });
+      closeModal();
+      renderMonitoringAlerts();
+    } catch (err) {
+      errorEl.textContent = err.message || t('操作失败');
+      errorEl.classList.remove('hidden');
+    }
+  });
+}
+
+function openMonitoringAssignModal(alert) {
+  const body = `
+    <form id="monitoring-assign-form">
+      <div class="form-row">
+        <label>${t('指派给')}</label>
+        <input id="monitoring-assign-user" type="text" value="${alert.assigned_to || ''}" placeholder="user" />
+      </div>
+      <div class="form-row">
+        <label>${t('备注')}</label>
+        <input id="monitoring-assign-comment" type="text" placeholder="${t('备注内容')}" />
+      </div>
+      <div id="monitoring-assign-error" class="form-error hidden"></div>
+      <div class="form-actions">
+        <button class="button" type="button" id="monitoring-assign-cancel">${t('取消')}</button>
+        <button class="button primary" type="submit">${t('保存')}</button>
+      </div>
+    </form>
+  `;
+  openModal(t('指派'), body, true, null, '🧭');
+  document.getElementById('monitoring-assign-cancel').addEventListener('click', closeModal);
+  const form = document.getElementById('monitoring-assign-form');
+  const errorEl = document.getElementById('monitoring-assign-error');
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    errorEl.classList.add('hidden');
+    const assignee = document.getElementById('monitoring-assign-user').value.trim();
+    const comment = document.getElementById('monitoring-assign-comment').value.trim();
+    if (!assignee) {
+      errorEl.textContent = t('责任人必填');
+      errorEl.classList.remove('hidden');
+      return;
+    }
+    try {
+      await requestJSON(`/monitoring/alerts/${alert.fingerprint}/assign`, {
+        method: 'POST',
+        body: JSON.stringify({ assignee, comment })
+      });
+      closeModal();
+      renderMonitoringAlerts();
+    } catch (err) {
+      errorEl.textContent = err.message || t('操作失败');
+      errorEl.classList.remove('hidden');
+    }
+  });
+}
+
+function openMonitoringNoteModal(alert) {
+  const body = `
+    <form id="monitoring-note-form">
+      <div class="form-row">
+        <label>${t('备注内容')}</label>
+        <textarea id="monitoring-note-comment" placeholder="${t('备注内容')}"></textarea>
+      </div>
+      <div id="monitoring-note-error" class="form-error hidden"></div>
+      <div class="form-actions">
+        <button class="button" type="button" id="monitoring-note-cancel">${t('取消')}</button>
+        <button class="button primary" type="submit">${t('保存')}</button>
+      </div>
+    </form>
+  `;
+  openModal(t('添加记录'), body, true, null, '📝');
+  document.getElementById('monitoring-note-cancel').addEventListener('click', closeModal);
+  const form = document.getElementById('monitoring-note-form');
+  const errorEl = document.getElementById('monitoring-note-error');
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    errorEl.classList.add('hidden');
+    const comment = document.getElementById('monitoring-note-comment').value.trim();
+    if (!comment) {
+      errorEl.textContent = t('备注内容必填');
+      errorEl.classList.remove('hidden');
+      return;
+    }
+    try {
+      await requestJSON(`/monitoring/alerts/${alert.fingerprint}/note`, {
+        method: 'POST',
+        body: JSON.stringify({ comment })
+      });
+      closeModal();
+      renderMonitoringAlerts();
+    } catch (err) {
+      errorEl.textContent = err.message || t('操作失败');
+      errorEl.classList.remove('hidden');
+    }
+  });
+}
+
+async function openMonitoringAlertDetail(alert) {
+  const labelsText = Object.entries(alert.labels || {}).map(([k, v]) => `${k}=${v}`).join(', ') || '-';
+  const annotationsText = Object.entries(alert.annotations || {}).map(([k, v]) => `${k}=${v}`).join(', ') || '-';
+  const runbook = alert.annotations?.runbook_url || alert.annotations?.runbook || '';
+  const runbookSafe = runbook && (runbook.startsWith('http://') || runbook.startsWith('https://')) ? runbook : '';
+  const runbookLink = runbookSafe ? `<a href="${runbookSafe}" target="_blank" rel="noopener noreferrer">${runbookSafe}</a>` : '-';
+  const actions = (alert.actions || []).slice().sort((a, b) => new Date(b.at) - new Date(a.at));
+  const actionLabel = (value) => {
+    switch (value) {
+      case 'ack':
+        return t('确认');
+      case 'resolve':
+        return t('关闭');
+      case 'silence':
+        return t('静默');
+      case 'assign':
+        return t('指派');
+      case 'note':
+        return t('记录');
+      default:
+        return value || '-';
+    }
+  };
+  const actionsHtml = actions.length
+    ? actions.map(item => {
+      const comment = item.comment ? ` · ${escapeHTML(item.comment)}` : '';
+      return `<div>${formatDateTime(item.at)} · ${actionLabel(item.action)} · ${item.by || '-'}${comment}</div>`;
+    }).join('')
+    : `<div class="kv-empty">${t('暂无记录')}</div>`;
+
+  const channelResp = await fetchJSON('/monitoring/alerts/channels').catch(() => ({ items: [] }));
+  const channels = channelResp.items || [];
+  const channelMap = {};
+  channels.forEach(ch => { channelMap[ch.id] = ch.name || ch.id; });
+  const channelLabel = (alert.labels || {}).kubevis_channels || '';
+  const channelIds = channelLabel.split(',').map(item => item.trim()).filter(Boolean);
+  const channelNames = channelIds.length
+    ? channelIds.map(id => escapeHTML(channelMap[id] || id)).join(', ')
+    : '-';
+  const routeLines = channelIds.length
+    ? channelIds.map(id => {
+      const receiver = receiverNameForChannel(id);
+      return `${escapeHTML(`kubevis_channels=~".*${id}.*"`)} → ${escapeHTML(receiver)}`;
+    }).join('<br>')
+    : '-';
+
+  const body = `
+    <div class="card">
+      ${renderInfoList([
+        ['告警', alert.name || '-'],
+        ['严重级别', severityBadge(alert.severity || 'info')],
+        ['状态', alertStatusBadge(alert.status || 'firing')],
+        ['命中媒介', channelNames],
+        ['路由规则', routeLines],
+        ['开始时间', formatDateTime(alert.starts_at)],
+        ['结束时间', formatDateTime(alert.ends_at)],
+        ['责任人', alert.assigned_to || '-'],
+        ['指派时间', alert.assigned_at ? formatDateTime(alert.assigned_at) : '-'],
+        ['确认人', alert.acked_by || '-'],
+        ['确认时间', alert.acked_at ? formatDateTime(alert.acked_at) : '-'],
+        ['静默人', alert.silenced_by || '-'],
+        ['静默时间', alert.silenced_at ? formatDateTime(alert.silenced_at) : '-'],
+        ['静默到期', alert.silenced_until ? formatDateTime(alert.silenced_until) : '-'],
+        ['关闭人', alert.closed_by || '-'],
+        ['关闭时间', alert.closed_at ? formatDateTime(alert.closed_at) : '-'],
+        ['指纹', alert.fingerprint || '-'],
+        ['运行手册', runbookLink]
+      ])}
+    </div>
+    <div class="card" style="margin-top:12px;">
+      <h4>${t('标签')}</h4>
+      <div>${labelsText}</div>
+    </div>
+    <div class="card" style="margin-top:12px;">
+      <h4>${t('注解')}</h4>
+      <div>${annotationsText}</div>
+    </div>
+    <div class="card" style="margin-top:12px;">
+      <h4>${t('处理记录')}</h4>
+      ${actionsHtml}
+    </div>
+  `;
+  openModal(t('告警详情'), body, true);
+}
+
+function openGrafanaWithVars(vars = {}) {
+  state.monitoring.grafanaVars = Object.assign({}, state.monitoring.grafanaVars || {}, vars);
+  if (vars.namespace) {
+    state.monitoring.namespace = vars.namespace;
+  }
+  navigateTo('monitoring', { tab: 'grafana' });
+}
+
+async function renderMonitoringServices() {
+  const panel = document.getElementById('monitoring-panel');
+  panel.innerHTML = `<div class="card">${t('加载中')}...</div>`;
+  try {
+    const namespacesResp = await fetchJSON('/namespaces');
+    const namespaces = namespacesResp.items || [];
+    if (!state.monitoring.namespace) {
+      state.monitoring.namespace = namespaces[0] || 'default';
+    }
+    const ns = state.monitoring.namespace || 'default';
+    const query = state.monitoring.serviceQuery || '';
+    const view = state.monitoring.serviceView || 'pods';
+    if (!state.monitoring.serviceCompare) {
+      state.monitoring.serviceCompare = { enabled: false, service: '', metric: 'qps' };
+    }
+    const matchSelector = (selector, labels) => {
+      if (!selector || Object.keys(selector).length === 0) return false;
+      const podLabels = labels || {};
+      return Object.entries(selector).every(([key, value]) => podLabels[key] === value);
+    };
+    const formatSelector = (selector) => {
+      if (!selector || Object.keys(selector).length === 0) return '-';
+      return Object.entries(selector).map(([key, value]) => `${key}=${value}`).join(', ');
+    };
+
+    const [podsResp, cpuVec, memVec, qpsRange, errRange, p95Range] = await Promise.all([
+      fetchJSON(`/pods?namespace=${encodeURIComponent(ns)}&q=${encodeURIComponent(query)}`),
+      fetchJSON(`/monitoring/metrics?query=${encodeURIComponent('sum(rate(container_cpu_usage_seconds_total{namespace=\"' + ns + '\",pod!=\"\"}[5m])) by (pod)')}`),
+      fetchJSON(`/monitoring/metrics?query=${encodeURIComponent('sum(container_memory_working_set_bytes{namespace=\"' + ns + '\",pod!=\"\"}) by (pod)')}`),
+      fetchJSON(`/monitoring/metrics?query=${encodeURIComponent('sum(rate(http_requests_total{namespace=\"' + ns + '\"}[5m]))')}&range=${encodeURIComponent(state.monitoring.range)}&step=60s`).catch(() => null),
+      fetchJSON(`/monitoring/metrics?query=${encodeURIComponent('100 * sum(rate(http_requests_total{namespace=\"' + ns + '\",status=~\"5..\"}[5m])) / sum(rate(http_requests_total{namespace=\"' + ns + '\"}[5m]))')}&range=${encodeURIComponent(state.monitoring.range)}&step=60s`).catch(() => null),
+      fetchJSON(`/monitoring/metrics?query=${encodeURIComponent('histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{namespace=\"' + ns + '\"}[5m])) by (le))')}&range=${encodeURIComponent(state.monitoring.range)}&step=60s`).catch(() => null)
+    ]);
+
+    const pods = podsResp.items || [];
+    const cpuMap = promVectorMap(cpuVec, 'pod');
+    const memMap = promVectorMap(memVec, 'pod');
+    const qpsSeries = qpsRange ? promRangeValues(qpsRange) : [];
+    const errSeries = errRange ? promRangeValues(errRange) : [];
+    const p95Series = p95Range ? promRangeValues(p95Range) : [];
+
+    let workloads = [];
+    let workloadTypes = [];
+    if (view === 'workloads') {
+      const groups = {};
+      pods.forEach(pod => {
+        const kind = pod.owner_kind || 'Pod';
+        const name = pod.owner_name || pod.name;
+        const key = `${kind}/${name}`;
+        if (!groups[key]) {
+          groups[key] = {
+            kind,
+            name,
+            pods: 0,
+            ready: 0,
+            total: 0,
+            restarts: 0,
+            cpu: 0,
+            mem: 0,
+            age: pod.age || '-'
+          };
+        }
+        groups[key].pods += 1;
+        groups[key].ready += pod.ready || 0;
+        groups[key].total += pod.total || 0;
+        groups[key].restarts += pod.restarts || 0;
+        groups[key].cpu += cpuMap[pod.name] || 0;
+        groups[key].mem += memMap[pod.name] || 0;
+      });
+      workloads = Object.values(groups);
+      workloadTypes = Array.from(new Set(workloads.map(item => item.kind))).sort();
+      if (state.monitoring.workloadType) {
+        workloads = workloads.filter(item => item.kind === state.monitoring.workloadType);
+      }
+      if (query) {
+        workloads = workloads.filter(item => item.name.includes(query));
+      }
+    }
+
+    let services = [];
+    let serviceQpsMap = {};
+    let serviceErrMap = {};
+    let serviceP95Map = {};
+    let podQpsMap = {};
+    let pod5xxMap = {};
+    let podP95Map = {};
+    let compareSeriesMap = {};
+    let compareService = '';
+    let compareMetric = state.monitoring.serviceCompare.metric || 'qps';
+    if (view === 'services') {
+      const [servicesResp, svcQpsVec, svcErrVec, svcP95Vec, podQpsVec, pod5xxVec, podP95Vec] = await Promise.all([
+        fetchJSON(`/services?namespace=${encodeURIComponent(ns)}&q=${encodeURIComponent(query)}`),
+        fetchJSON(`/monitoring/metrics?query=${encodeURIComponent('sum(rate(http_requests_total{namespace=\"' + ns + '\"}[5m])) by (service)')}`).catch(() => null),
+        fetchJSON(`/monitoring/metrics?query=${encodeURIComponent('100 * sum(rate(http_requests_total{namespace=\"' + ns + '\",status=~\"5..\"}[5m])) by (service) / sum(rate(http_requests_total{namespace=\"' + ns + '\"}[5m])) by (service)')}`).catch(() => null),
+        fetchJSON(`/monitoring/metrics?query=${encodeURIComponent('histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{namespace=\"' + ns + '\"}[5m])) by (le, service))')}`).catch(() => null),
+        fetchJSON(`/monitoring/metrics?query=${encodeURIComponent('sum(rate(http_requests_total{namespace=\"' + ns + '\"}[5m])) by (pod, pod_name)')}`).catch(() => null),
+        fetchJSON(`/monitoring/metrics?query=${encodeURIComponent('sum(rate(http_requests_total{namespace=\"' + ns + '\",status=~\"5..\"}[5m])) by (pod, pod_name)')}`).catch(() => null),
+        fetchJSON(`/monitoring/metrics?query=${encodeURIComponent('histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{namespace=\"' + ns + '\"}[5m])) by (le, pod, pod_name))')}`).catch(() => null)
+      ]);
+      services = servicesResp.items || [];
+      serviceQpsMap = promVectorMapByLabel(svcQpsVec, 'service');
+      serviceErrMap = promVectorMapByLabel(svcErrVec, 'service');
+      serviceP95Map = promVectorMapByLabel(svcP95Vec, 'service');
+      podQpsMap = promVectorMapAny(podQpsVec, ['pod', 'pod_name']);
+      pod5xxMap = promVectorMapAny(pod5xxVec, ['pod', 'pod_name']);
+      podP95Map = promVectorMapAny(podP95Vec, ['pod', 'pod_name']);
+      compareService = state.monitoring.serviceCompare.service || (services[0]?.name || '');
+      if (!state.monitoring.serviceCompare.service && compareService) {
+        state.monitoring.serviceCompare.service = compareService;
+      }
+
+      if (state.monitoring.serviceCompare.enabled) {
+        if (compareService) {
+          const target = services.find(svc => svc.name === compareService) || services[0];
+          if (target) {
+            const selector = target.selector || {};
+            const matchedPods = pods.filter(pod => matchSelector(selector, pod.labels));
+            const limitedPods = matchedPods.slice(0, 6);
+            if (limitedPods.length > 0) {
+              const podRegex = limitedPods.map(p => escapeRegex(p.name)).join('|');
+              const range = state.monitoring.range || '1h';
+              const step = '60s';
+              let queryExpr = '';
+              if (compareMetric === 'qps') {
+                queryExpr = `sum(rate(http_requests_total{namespace="${ns}",pod=~"${podRegex}"}[5m])) by (pod, pod_name)`;
+              } else if (compareMetric === '5xx') {
+                queryExpr = `sum(rate(http_requests_total{namespace="${ns}",pod=~"${podRegex}",status=~"5.."}[5m])) by (pod, pod_name)`;
+              } else if (compareMetric === 'p95') {
+                queryExpr = `histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{namespace="${ns}",pod=~"${podRegex}"}[5m])) by (le, pod, pod_name))`;
+              } else if (compareMetric === 'cpu') {
+                queryExpr = `sum(rate(container_cpu_usage_seconds_total{namespace="${ns}",pod=~"${podRegex}",pod!=""}[5m])) by (pod)`;
+              } else if (compareMetric === 'memory') {
+                queryExpr = `sum(container_memory_working_set_bytes{namespace="${ns}",pod=~"${podRegex}",pod!=""}) by (pod)`;
+              }
+              if (queryExpr) {
+                const compareResp = await fetchJSON(`/monitoring/metrics?query=${encodeURIComponent(queryExpr)}&range=${encodeURIComponent(range)}&step=${step}`).catch(() => null);
+                const seriesMap = promRangeSeriesMap(compareResp, ['pod', 'pod_name']);
+                compareSeriesMap = {};
+                limitedPods.forEach(pod => {
+                  if (seriesMap[pod.name]) {
+                    compareSeriesMap[pod.name] = seriesMap[pod.name];
+                  }
+                });
+              }
+            }
+          }
+        }
+      }
+    }
+
+    const cards = `
+      <div class="card-grid">
+        <div class="card stat-card">
+          <div class="stat-title">QPS</div>
+          <div class="stat">${formatNumber(qpsSeries[qpsSeries.length - 1])}</div>
+          ${renderSparkline(qpsSeries)}
+        </div>
+        <div class="card stat-card">
+          <div class="stat-title">5xx</div>
+          <div class="stat">${formatPercent(errSeries[errSeries.length - 1])}</div>
+          ${renderSparkline(errSeries)}
+        </div>
+        <div class="card stat-card">
+          <div class="stat-title">P95</div>
+          <div class="stat">${formatNumber(p95Series[p95Series.length - 1])}s</div>
+          ${renderSparkline(p95Series)}
+        </div>
+      </div>
+    `;
+
+    let table = '';
+    let exportHeaders = [];
+    let exportRows = [];
+    if (view === 'services') {
+      const rows = services.map(svc => {
+        const selector = svc.selector || {};
+        const matchedPods = pods.filter(pod => matchSelector(selector, pod.labels));
+        const cpuSum = matchedPods.reduce((sum, pod) => sum + (cpuMap[pod.name] || 0), 0);
+        const memSum = matchedPods.reduce((sum, pod) => sum + (memMap[pod.name] || 0), 0);
+        const totalQps = matchedPods.reduce((sum, pod) => sum + (podQpsMap[pod.name] || 0), 0);
+        const total5xx = matchedPods.reduce((sum, pod) => sum + (pod5xxMap[pod.name] || 0), 0);
+        const podErr = totalQps > 0 ? (total5xx / totalQps) * 100 : null;
+        const podP95 = matchedPods.reduce((max, pod) => Math.max(max, podP95Map[pod.name] || 0), 0);
+        const qpsValue = Number.isFinite(serviceQpsMap[svc.name]) ? serviceQpsMap[svc.name] : (matchedPods.length ? totalQps : null);
+        const errValue = Number.isFinite(serviceErrMap[svc.name]) ? serviceErrMap[svc.name] : podErr;
+        const p95Value = Number.isFinite(serviceP95Map[svc.name]) ? serviceP95Map[svc.name] : (matchedPods.length ? podP95 : null);
+        const p95Text = formatNumber(p95Value);
+        const action = `<button class="button ghost" data-action="monitoring-service-detail" data-ns="${svc.namespace}" data-name="${svc.name}">${t('详情')}</button>`;
+        return [
+          iconCell('🔧', svc.name),
+          svc.name,
+          svc.type || '-',
+          formatSelector(selector),
+          matchedPods.length,
+          formatCpuMilli(cpuSum),
+          formatMemMi(memSum),
+          formatNumber(qpsValue),
+          formatPercent(errValue),
+          p95Text === '-' ? '-' : `${p95Text}s`,
+          svc.age || '-',
+          action
+        ];
+      });
+      exportHeaders = [t('名称'), t('类型'), t('选择器'), 'Pods', 'CPU', 'Memory', 'QPS', '5xx', 'P95', t('运行时长')];
+      exportRows = services.map(svc => {
+        const selector = svc.selector || {};
+        const matchedPods = pods.filter(pod => matchSelector(selector, pod.labels));
+        const cpuSum = matchedPods.reduce((sum, pod) => sum + (cpuMap[pod.name] || 0), 0);
+        const memSum = matchedPods.reduce((sum, pod) => sum + (memMap[pod.name] || 0), 0);
+        const totalQps = matchedPods.reduce((sum, pod) => sum + (podQpsMap[pod.name] || 0), 0);
+        const total5xx = matchedPods.reduce((sum, pod) => sum + (pod5xxMap[pod.name] || 0), 0);
+        const podErr = totalQps > 0 ? (total5xx / totalQps) * 100 : null;
+        const podP95 = matchedPods.reduce((max, pod) => Math.max(max, podP95Map[pod.name] || 0), 0);
+        const qpsValue = Number.isFinite(serviceQpsMap[svc.name]) ? serviceQpsMap[svc.name] : (matchedPods.length ? totalQps : null);
+        const errValue = Number.isFinite(serviceErrMap[svc.name]) ? serviceErrMap[svc.name] : podErr;
+        const p95Value = Number.isFinite(serviceP95Map[svc.name]) ? serviceP95Map[svc.name] : (matchedPods.length ? podP95 : null);
+        const p95Text = formatNumber(p95Value);
+        return [
+          svc.name,
+          svc.type || '-',
+          formatSelector(selector),
+          matchedPods.length,
+          formatCpuMilli(cpuSum),
+          formatMemMi(memSum),
+          formatNumber(qpsValue),
+          formatPercent(errValue),
+          p95Text === '-' ? '-' : `${p95Text}s`,
+          svc.age || '-'
+        ];
+      });
+      table = rows.length
+        ? renderTableWithIcons(['', t('名称'), t('类型'), t('选择器'), t('Pods'), 'CPU', 'Memory', 'QPS', '5xx', 'P95', t('运行时长'), t('操作')], rows)
+        : `<div class="kv-empty">${t('暂无数据')}</div>`;
+    } else if (view === 'workloads') {
+      const rows = workloads.map(item => ([
+        iconCell('🧩', item.name),
+        item.kind,
+        item.name,
+        item.pods,
+        `${item.ready}/${item.total}`,
+        formatCpuMilli(item.cpu),
+        formatMemMi(item.mem),
+        item.restarts,
+        item.age || '-'
+      ]));
+      table = rows.length
+        ? renderTableWithIcons(['', t('类型'), t('名称'), 'Pods', t('就绪'), 'CPU', 'Memory', t('重启次数'), t('运行时长')], rows)
+        : `<div class="kv-empty">${t('暂无数据')}</div>`;
+      exportHeaders = [t('类型'), t('名称'), 'Pods', t('就绪'), 'CPU', 'Memory', t('重启次数'), t('运行时长')];
+      exportRows = workloads.map(item => ([
+        item.kind,
+        item.name,
+        item.pods,
+        `${item.ready}/${item.total}`,
+        formatCpuMilli(item.cpu),
+        formatMemMi(item.mem),
+        item.restarts,
+        item.age || '-'
+      ]));
+    } else {
+      const rows = pods.map(pod => [
+        iconCell('📦', pod.name),
+        pod.name,
+        badge(pod.phase || 'Unknown'),
+        formatCpuMilli(cpuMap[pod.name]),
+        formatMemMi(memMap[pod.name]),
+        pod.restarts || 0,
+        pod.node || '-',
+        pod.age || '-'
+      ]);
+      table = rows.length
+        ? renderTableWithIcons(['', t('Pods'), t('状态'), 'CPU', 'Memory', t('重启次数'), t('节点'), t('运行时长')], rows)
+        : `<div class="kv-empty">${t('暂无数据')}</div>`;
+      exportHeaders = ['Pods', t('状态'), 'CPU', 'Memory', t('重启次数'), t('节点'), t('运行时长')];
+      exportRows = pods.map(pod => ([
+        pod.name,
+        pod.phase || 'Unknown',
+        formatCpuMilli(cpuMap[pod.name]),
+        formatMemMi(memMap[pod.name]),
+        pod.restarts || 0,
+        pod.node || '-',
+        pod.age || '-'
+      ]));
+    }
+
+    const rangeOptions = ['15m', '1h', '6h', '24h'];
+    const rangeSelect = rangeOptions.map(opt => `<option value="${opt}" ${state.monitoring.range === opt ? 'selected' : ''}>${opt}</option>`).join('');
+    const nsOptions = namespaces.map(item => `<option value="${item}" ${item === ns ? 'selected' : ''}>${item}</option>`).join('');
+    const viewOptions = [
+      { value: 'services', label: t('服务') },
+      { value: 'workloads', label: t('工作负载') },
+      { value: 'pods', label: 'Pods' }
+    ];
+    const viewSelect = viewOptions.map(opt => `<option value="${opt.value}" ${opt.value === view ? 'selected' : ''}>${opt.label}</option>`).join('');
+    const compareEnabled = state.monitoring.serviceCompare.enabled;
+    const compareServiceSelect = view === 'services'
+      ? `<label class="checkbox"><input id="monitoring-service-compare" type="checkbox" ${compareEnabled ? 'checked' : ''} /> ${t('对比视图')}</label>`
+      : '';
+    const compareServiceOptions = view === 'services'
+      ? (services.map(svc => `<option value="${svc.name}" ${svc.name === compareService ? 'selected' : ''}>${svc.name}</option>`).join('') || `<option value="">${t('请选择服务')}</option>`)
+      : '';
+    const compareMetricOptions = view === 'services'
+      ? [
+        { value: 'qps', label: 'QPS' },
+        { value: '5xx', label: '5xx' },
+        { value: 'p95', label: 'P95' },
+        { value: 'cpu', label: 'CPU' },
+        { value: 'memory', label: 'Memory' }
+      ].map(opt => `<option value="${opt.value}" ${opt.value === compareMetric ? 'selected' : ''}>${opt.label}</option>`).join('')
+      : '';
+    const workloadTypeOptions = view === 'workloads'
+      ? [''].concat(workloadTypes).map(opt => `<option value="${opt}" ${state.monitoring.workloadType === opt ? 'selected' : ''}>${opt || t('全部')}</option>`).join('')
+      : '';
+    const toolbar = `
+      <div class="toolbar">
+        <select id="monitoring-service-namespace">${nsOptions}</select>
+        <input id="monitoring-service-query" type="search" placeholder="${t('请输入名称关键词')}" value="${query}" />
+        <select id="monitoring-service-view">${viewSelect}</select>
+        <select id="monitoring-service-range">${rangeSelect}</select>
+        ${view === 'workloads' ? `<select id="monitoring-workload-type">${workloadTypeOptions}</select>` : ''}
+        ${compareServiceSelect}
+        ${view === 'services' ? `<select id="monitoring-compare-service">${compareServiceOptions}</select>` : ''}
+        ${view === 'services' ? `<select id="monitoring-compare-metric">${compareMetricOptions}</select>` : ''}
+        <button class="button" id="monitoring-service-refresh">${t('刷新')}</button>
+        <button class="button" id="monitoring-service-export-csv">${t('导出 CSV')}</button>
+        ${compareEnabled && view === 'services' ? `<button class="button" id="monitoring-service-export-png">${t('导出 PNG')}</button>` : ''}
+      </div>
+    `;
+    const tableTitle = view === 'services' ? t('服务') : (view === 'workloads' ? t('工作负载') : t('Pods'));
+    const compareCard = (view === 'services' && compareEnabled)
+      ? `<div class="card" style="margin-top:16px;"><h4>${t('对比视图')} · ${compareMetric.toUpperCase()} · ${compareService || '-'}</h4>${renderMultiSparkline(compareSeriesMap, { id: 'service-compare-chart' })}</div>`
+      : '';
+    panel.innerHTML = `${toolbar}${cards}${compareCard}<div class="card" style="margin-top:16px;"><h4>${tableTitle}</h4>${table}</div>`;
+
+    document.getElementById('monitoring-service-namespace').addEventListener('change', (e) => {
+      state.monitoring.namespace = e.target.value;
+      renderMonitoringServices();
+    });
+    document.getElementById('monitoring-service-query').addEventListener('input', (e) => {
+      state.monitoring.serviceQuery = e.target.value;
+    });
+    document.getElementById('monitoring-service-view').addEventListener('change', (e) => {
+      state.monitoring.serviceView = e.target.value;
+      renderMonitoringServices();
+    });
+    const workloadTypeEl = document.getElementById('monitoring-workload-type');
+    if (workloadTypeEl) {
+      workloadTypeEl.addEventListener('change', (e) => {
+        state.monitoring.workloadType = e.target.value;
+        renderMonitoringServices();
+      });
+    }
+    const compareToggle = document.getElementById('monitoring-service-compare');
+    if (compareToggle) {
+      compareToggle.addEventListener('change', (e) => {
+        state.monitoring.serviceCompare.enabled = e.target.checked;
+        renderMonitoringServices();
+      });
+    }
+    const compareServiceEl = document.getElementById('monitoring-compare-service');
+    if (compareServiceEl) {
+      compareServiceEl.addEventListener('change', (e) => {
+        state.monitoring.serviceCompare.service = e.target.value;
+        renderMonitoringServices();
+      });
+    }
+    const compareMetricEl = document.getElementById('monitoring-compare-metric');
+    if (compareMetricEl) {
+      compareMetricEl.addEventListener('change', (e) => {
+        state.monitoring.serviceCompare.metric = e.target.value;
+        renderMonitoringServices();
+      });
+    }
+    document.getElementById('monitoring-service-range').addEventListener('change', (e) => {
+      state.monitoring.range = e.target.value;
+      renderMonitoringServices();
+    });
+    document.getElementById('monitoring-service-refresh').addEventListener('click', () => {
+      renderMonitoringServices();
+    });
+    document.getElementById('monitoring-service-export-csv').addEventListener('click', () => {
+      const filename = `monitoring-${view}-${ns}.csv`;
+      downloadCSV(filename, exportHeaders, exportRows);
+    });
+    const exportPngBtn = document.getElementById('monitoring-service-export-png');
+    if (exportPngBtn) {
+      exportPngBtn.addEventListener('click', () => {
+        const name = compareService ? `${compareService}-${compareMetric}.png` : `compare-${compareMetric}.png`;
+        exportSvgToPng('service-compare-chart', name);
+      });
+    }
+    panel.querySelectorAll('button[data-action="monitoring-service-detail"]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        openServiceDetail(btn.dataset.ns, btn.dataset.name);
+      });
+    });
+  } catch (err) {
+    if ((err.message || '').includes('prometheus source not configured')) {
+      panel.innerHTML = `<div class="card">${t('未配置 Prometheus 数据源')}</div>`;
+      return;
+    }
+    panel.innerHTML = `<div class="card">${t('加载失败')}: ${err.message}</div>`;
+  }
+}
+
+async function renderMonitoringChannels() {
+  const panel = document.getElementById('monitoring-panel');
+  panel.innerHTML = `<div class="card">${t('加载中')}...</div>`;
+  try {
+    const data = await fetchJSON('/monitoring/alerts/channels');
+    const items = data.items || [];
+    const rows = items.map(item => {
+      const actionItems = [
+        ...(state.role === 'admin' ? [
+          { label: t('测试'), action: 'monitoring-channel-test', attrs: { id: item.id } },
+          { label: t('编辑'), action: 'monitoring-channel-edit', attrs: { id: item.id } },
+          { label: t('删除'), action: 'monitoring-channel-delete', attrs: { id: item.id } }
+        ] : [])
+      ];
+      const actions = actionItems.length ? buildActionMenu(actionItems) : '-';
+      const target = channelTargetLabel(item);
+      return [
+        iconCell('📨', item.type),
+        item.name,
+        item.type,
+        target,
+        item.enabled ? badge('Ready', t('启用')) : badge('Unknown', t('禁用')),
+        item.last_test_at ? formatDateTime(item.last_test_at) : '-',
+        item.updated_at ? formatDateTime(item.updated_at) : '-',
+        actions
+      ];
+    });
+    const toolbar = `
+      <div class="toolbar">
+        ${state.role === 'admin' ? `<button class="button primary" id="monitoring-channel-add">${t('新增媒介')}</button>` : ''}
+        ${state.role === 'admin' ? `<button class="button" id="monitoring-channel-export">${t('导出 Alertmanager 配置')}</button>` : ''}
+      </div>
+    `;
+    const table = rows.length
+      ? renderTableWithIcons(['', t('名称'), t('类型'), t('目标/收件人'), t('状态'), t('最近测试'), t('更新时间'), t('操作')], rows)
+      : `<div class="kv-empty">${t('暂无数据')}</div>`;
+    panel.innerHTML = `${toolbar}<div class="card">${table}</div>`;
+    if (state.role === 'admin') {
+      const addBtn = document.getElementById('monitoring-channel-add');
+      if (addBtn) addBtn.addEventListener('click', () => openMonitoringChannelModal());
+      const exportBtn = document.getElementById('monitoring-channel-export');
+      if (exportBtn) exportBtn.addEventListener('click', async () => {
+        try {
+          const resp = await fetch(`${API_BASE}/monitoring/alerts/channels/export`);
+          if (!resp.ok) throw new Error(await resp.text());
+          const text = await resp.text();
+          downloadText('alertmanager-kubevis.yaml', text);
+        } catch (err) {
+          openModal(t('操作失败'), err.message || t('请求失败'));
+        }
+      });
+    }
+    content.querySelectorAll('button[data-action="monitoring-channel-test"]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const item = items.find(ch => ch.id === btn.dataset.id);
+        if (item) openMonitoringChannelTestModal(item);
+      });
+    });
+    content.querySelectorAll('button[data-action="monitoring-channel-edit"]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const item = items.find(ch => ch.id === btn.dataset.id);
+        if (item) openMonitoringChannelModal(item);
+      });
+    });
+    content.querySelectorAll('button[data-action="monitoring-channel-delete"]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        openConfirmModal({
+          title: t('删除'),
+          message: t('确认删除该媒介？'),
+          confirmText: t('删除'),
+          onConfirm: async () => {
+            try {
+              await requestJSON(`/monitoring/alerts/channels/${btn.dataset.id}`, { method: 'DELETE' });
+              renderMonitoringChannels();
+            } catch (err) {
+              openModal(t('删除失败'), err.message);
+            }
+          }
+        });
+      });
+    });
+  } catch (err) {
+    panel.innerHTML = `<div class="card">${t('加载失败')}: ${err.message}</div>`;
+  }
+}
+
+function channelFieldTemplate(type) {
+  if (type === 'email') {
+    return [
+      { key: 'smtp_host', label: 'SMTP Host' },
+      { key: 'smtp_port', label: 'SMTP Port' },
+      { key: 'username', label: 'Username' },
+      { key: 'password', label: 'Password', secret: true },
+      { key: 'from', label: 'From' },
+      { key: 'to', label: t('收件人') },
+      { key: 'tls', label: 'TLS', checkbox: true }
+    ];
+  }
+  if (type === 'webhook') {
+    return [
+      { key: 'url', label: 'URL' },
+      { key: 'method', label: 'Method' },
+      { key: 'header', label: 'Header' },
+      { key: 'template', label: 'Template' }
+    ];
+  }
+  if (type === 'im') {
+    return [
+      { key: 'webhook_url', label: 'Webhook URL' },
+      { key: 'secret', label: 'Secret', secret: true },
+      { key: 'mentions', label: '@' },
+      { key: 'template', label: 'Template' }
+    ];
+  }
+  if (type === 'sms') {
+    return [
+      { key: 'provider', label: 'Provider' },
+      { key: 'api_url', label: 'API URL' },
+      { key: 'api_key', label: 'API Key', secret: true },
+      { key: 'api_secret', label: 'API Secret', secret: true },
+      { key: 'sign', label: 'Sign' },
+      { key: 'template_id', label: 'Template ID' },
+      { key: 'receivers', label: t('收件人') }
+    ];
+  }
+  return [];
+}
+
+function maskValue(value) {
+  if (!value) return '-';
+  const raw = String(value);
+  if (raw.length <= 12) return raw;
+  return `${raw.slice(0, 6)}...${raw.slice(-4)}`;
+}
+
+function channelTargetLabel(channel) {
+  const config = channel?.config || {};
+  let value = '';
+  if (channel?.type === 'email') {
+    value = config.to || config.from || '';
+  } else if (channel?.type === 'webhook') {
+    value = config.url || '';
+  } else if (channel?.type === 'im') {
+    value = config.webhook_url || config.url || '';
+  } else if (channel?.type === 'sms') {
+    value = config.receivers || config.to || '';
+  }
+  return escapeHTML(maskValue(value));
+}
+
+function openMonitoringChannelTestModal(channel) {
+  const type = channel?.type || '';
+  let label = t('测试目标');
+  let placeholder = '';
+  if (type === 'email') {
+    label = t('测试收件人');
+    placeholder = 'user@example.com';
+  } else if (type === 'webhook') {
+    label = t('测试目标');
+    placeholder = 'https://hooks.example.com/...';
+  } else if (type === 'im') {
+    label = t('测试群/Webhook');
+    placeholder = 'https://hooks.example.com/...';
+  } else if (type === 'sms') {
+    label = t('测试收件人');
+    placeholder = '13800000000';
+  }
+  const body = `
+    <form id="monitoring-channel-test-form">
+      <div class="form-grid">
+        <div class="form-row">
+          <label>${label}</label>
+          <input id="monitoring-channel-test-target" type="text" placeholder="${placeholder}" />
+          <div class="form-hint">${t('可留空使用默认配置')}</div>
+        </div>
+      </div>
+      <div id="monitoring-channel-test-error" class="form-error hidden"></div>
+      <div class="form-actions">
+        <button class="button" type="button" id="monitoring-channel-test-cancel">${t('取消')}</button>
+        <button class="button primary" type="submit">${t('发送测试')}</button>
+      </div>
+    </form>
+  `;
+  openModal(t('测试发送'), body, true, null, '🧪');
+  document.getElementById('monitoring-channel-test-cancel').addEventListener('click', closeModal);
+  const form = document.getElementById('monitoring-channel-test-form');
+  const errorEl = document.getElementById('monitoring-channel-test-error');
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    errorEl.classList.add('hidden');
+    const target = (document.getElementById('monitoring-channel-test-target').value || '').trim();
+    try {
+      const payload = target ? { target } : {};
+      await requestJSON(`/monitoring/alerts/channels/${channel.id}/test`, {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+      closeModal();
+      renderMonitoringChannels();
+    } catch (err) {
+      errorEl.textContent = err.message || t('操作失败');
+      errorEl.classList.remove('hidden');
+    }
+  });
+}
+
+function openMonitoringChannelModal(channel = null) {
+  const isEdit = !!channel;
+  const type = channel?.type || 'email';
+  const secretKeys = channel?.secret_keys || [];
+  const buildFields = (selectedType) => {
+    const fields = channelFieldTemplate(selectedType);
+    return fields.map(field => {
+      const value = channel?.config?.[field.key] || '';
+      const hasSecret = secretKeys.includes(field.key);
+      if (field.checkbox) {
+        const checked = value === 'true' ? 'checked' : '';
+        return `
+          <div class="form-row checkbox-row">
+            <label><input type="checkbox" data-key="${field.key}" ${checked} /> ${field.label}</label>
+          </div>
+        `;
+      }
+      const inputType = field.secret ? 'password' : 'text';
+      const placeholder = field.secret && hasSecret ? t('已设置') : '';
+      return `
+        <div class="form-row">
+          <label>${field.label}</label>
+          <input type="${inputType}" data-key="${field.key}" value="${field.secret ? '' : value}" placeholder="${placeholder}" />
+        </div>
+      `;
+    }).join('');
+  };
+
+  const body = `
+    <form id="monitoring-channel-form">
+      <div class="form-grid">
+        <div class="form-row">
+          <label>${t('名称')}</label>
+          <input id="monitoring-channel-name" type="text" value="${channel?.name || ''}" required />
+        </div>
+        <div class="form-row">
+          <label>${t('媒介类型')}</label>
+          <select id="monitoring-channel-type">
+            <option value="email" ${type === 'email' ? 'selected' : ''}>Email</option>
+            <option value="webhook" ${type === 'webhook' ? 'selected' : ''}>Webhook</option>
+            <option value="im" ${type === 'im' ? 'selected' : ''}>IM</option>
+            <option value="sms" ${type === 'sms' ? 'selected' : ''}>SMS</option>
+          </select>
+        </div>
+        <div class="form-row checkbox-row">
+          <label><input id="monitoring-channel-enabled" type="checkbox" ${channel?.enabled ? 'checked' : ''} /> ${t('启用')}</label>
+        </div>
+      </div>
+      <div id="monitoring-channel-fields">${buildFields(type)}</div>
+      <div id="monitoring-channel-error" class="form-error hidden"></div>
+      <div class="form-actions">
+        <button class="button" type="button" id="monitoring-channel-cancel">${t('取消')}</button>
+        <button class="button primary" type="submit">${t('保存')}</button>
+      </div>
+    </form>
+  `;
+  openModal(isEdit ? t('编辑媒介') : t('新增媒介'), body, true, null, '📨');
+
+  const typeSelect = document.getElementById('monitoring-channel-type');
+  const fieldsContainer = document.getElementById('monitoring-channel-fields');
+  typeSelect.addEventListener('change', () => {
+    fieldsContainer.innerHTML = buildFields(typeSelect.value);
+  });
+  document.getElementById('monitoring-channel-cancel').addEventListener('click', closeModal);
+  const form = document.getElementById('monitoring-channel-form');
+  const errorEl = document.getElementById('monitoring-channel-error');
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    errorEl.classList.add('hidden');
+    const name = document.getElementById('monitoring-channel-name').value.trim();
+    const channelType = typeSelect.value;
+    if (!name) {
+      errorEl.textContent = t('名称必填');
+      errorEl.classList.remove('hidden');
+      return;
+    }
+    const config = {};
+    fieldsContainer.querySelectorAll('[data-key]').forEach(input => {
+      const key = input.dataset.key;
+      if (input.type === 'checkbox') {
+        config[key] = input.checked ? 'true' : 'false';
+      } else {
+        config[key] = input.value.trim();
+      }
+    });
+    const payload = {
+      name,
+      type: channelType,
+      enabled: document.getElementById('monitoring-channel-enabled').checked,
+      config
+    };
+    try {
+      if (isEdit) {
+        await requestJSON(`/monitoring/alerts/channels/${channel.id}`, { method: 'PUT', body: JSON.stringify(payload) });
+      } else {
+        await requestJSON('/monitoring/alerts/channels', { method: 'POST', body: JSON.stringify(payload) });
+      }
+      closeModal();
+      renderMonitoringChannels();
+    } catch (err) {
+      errorEl.textContent = err.message || t('保存失败');
+      errorEl.classList.remove('hidden');
+    }
+  });
+}
+
 function renderUsers() {
   if (state.role !== 'admin') {
     renderSection(t('用户管理'), `<div class="card">${t('仅管理员可查看与管理用户。')}</div>`);
@@ -4586,8 +8018,28 @@ function renderView(view) {
   if (view === 'services') return renderServices();
   if (view === 'storage') return renderStorage();
   if (view === 'config') return renderConfig();
+  if (view === 'monitoring') return renderMonitoring();
   if (view === 'helm') return renderHelm();
   if (view === 'users') return renderUsers();
+}
+
+async function loadAppVersion() {
+  try {
+    const resp = await fetch('/version.json');
+    if (!resp.ok) return;
+    const text = await resp.text();
+    try {
+      const data = JSON.parse(text);
+      state.version = data.version || data.app_version || data.build || data.tag || '';
+      if (!state.version && typeof data === 'string') {
+        state.version = data;
+      }
+    } catch {
+      state.version = text.trim();
+    }
+  } catch {
+    // ignore version fetch failures
+  }
 }
 
 window.addEventListener('DOMContentLoaded', () => {
@@ -4602,6 +8054,7 @@ window.addEventListener('DOMContentLoaded', () => {
   if (!ensureAuthenticated()) {
     return;
   }
+  loadAppVersion();
   state.role = authState.role || state.role;
   const roleSelect = document.getElementById('role-select');
   if (roleSelect) {
@@ -4654,7 +8107,15 @@ window.addEventListener('DOMContentLoaded', () => {
     }
   });
   document.querySelectorAll('.nav-item').forEach(btn => {
-    btn.addEventListener('click', () => renderView(btn.dataset.view));
+    btn.addEventListener('click', () => navigateTo(btn.dataset.view));
   });
-  renderView('dashboard');
+  const initialRoute = routeFromLocation();
+  applyRouteState(initialRoute);
+  window.history.replaceState(initialRoute, '', buildRoute(initialRoute.view, initialRoute.tab));
+  window.addEventListener('popstate', () => {
+    const nextRoute = routeFromLocation();
+    applyRouteState(nextRoute);
+    renderView(nextRoute.view);
+  });
+  renderView(state.view);
 });

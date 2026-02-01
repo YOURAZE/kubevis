@@ -1,0 +1,24 @@
+# Alertmanager routing template for KubeVis channel bindings.
+# This file is generated as a static template. For a live config based on
+# your configured channels, use the UI export: 监控与告警 -> 告警媒介 -> 导出 Alertmanager 配置.
+
+global:
+  resolve_timeout: 5m
+
+route:
+  group_by: ['alertname', 'namespace']
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 2h
+  receiver: 'default'
+  routes:
+    - match_re:
+        kubevis_channels: '.*<CHANNEL_ID>.*'
+      receiver: 'kubevis_<CHANNEL_ID>'
+
+receivers:
+  - name: 'default'
+  - name: 'kubevis_<CHANNEL_ID>'
+    webhook_configs:
+      - url: 'https://hooks.example.com/replace-me'
+        send_resolved: true

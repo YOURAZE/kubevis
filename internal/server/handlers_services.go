@@ -19,6 +19,7 @@ type ServiceItem struct {
 	ClusterIP string `json:"cluster_ip"`
 	Ports     string `json:"ports"`
 	Age       string `json:"age"`
+	Selector  map[string]string `json:"selector,omitempty"`
 }
 
 type IngressItem struct {
@@ -71,6 +72,7 @@ func (s *Server) handleServices(w http.ResponseWriter, r *http.Request) {
 			ClusterIP: svc.Spec.ClusterIP,
 			Ports:     joinServicePorts(svc.Spec.Ports),
 			Age:       durationSince(svc.CreationTimestamp.Time),
+			Selector:  svc.Spec.Selector,
 		})
 	}
 
