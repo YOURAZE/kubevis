@@ -6,7 +6,6 @@ const modalClose = document.getElementById('modal-close');
 let modalCleanup = null;
 
 const AUTH_KEY = 'kubevis-auth';
-const USERS_KEY = 'kubevis-users';
 const CUSTOM_PANEL_KEY = 'kubevis-monitoring-panels';
 const ICONS = {
   dashboard: '/picture/仪表盘.jpg',
@@ -838,28 +837,6 @@ function readAuth(storage) {
   }
 }
 
-function loadUsers() {
-  try {
-    const raw = localStorage.getItem(USERS_KEY);
-    if (raw) {
-      return JSON.parse(raw);
-    }
-  } catch (err) {
-    // ignore
-  }
-  const initial = {
-    users: {
-      admin: { password: '', role: 'admin' }
-    }
-  };
-  localStorage.setItem(USERS_KEY, JSON.stringify(initial));
-  return initial;
-}
-
-function saveUsers(data) {
-  localStorage.setItem(USERS_KEY, JSON.stringify(data));
-}
-
 function loadCustomPanels() {
   try {
     const raw = localStorage.getItem(CUSTOM_PANEL_KEY);
@@ -908,10 +885,6 @@ function ensureAuthenticated() {
     return false;
   }
   return true;
-}
-
-function authUser() {
-  return authState.user || 'demo';
 }
 
 function setModalTitle(title, icon = '', subtitle = '') {
@@ -1008,10 +981,11 @@ document.getElementById('toggle-theme').addEventListener('change', toggleTheme);
 
 function request(path, options = {}) {
   const headers = Object.assign({
-    'Content-Type': 'application/json',
-    'X-User': authUser(),
-    'X-Role': state.role
+    'Content-Type': 'application/json'
   }, options.headers || {});
+  if (authState.token && !Object.prototype.hasOwnProperty.call(headers, 'Authorization')) {
+    headers.Authorization = `Bearer ${authState.token}`;
+  }
   if (options.body instanceof FormData) {
     delete headers['Content-Type'];
   }
@@ -1039,6 +1013,24 @@ async function requestJSON(path, options = {}) {
     throw new Error(err.error || res.statusText);
   }
   return res.json();
+}
+
+async function verifySession() {
+  if (!authState.token) {
+    return false;
+  }
+  try {
+    const data = await requestJSON('/auth/me');
+    authState.user = data.user || authState.user;
+    authState.role = data.role || authState.role;
+    state.role = authState.role;
+    persistAuthState();
+    return true;
+  } catch (err) {
+    clearAuthState();
+    window.location.href = '/login.html';
+    return false;
+  }
 }
 
 function renderSection(title, bodyHTML) {
@@ -1754,7 +1746,11 @@ function closeAllActionMenus() {
 function apiWebsocketURL(path, params = {}) {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
   const url = new URL(`${proto}://${location.host}${API_BASE}${path}`);
-  Object.entries(params).forEach(([key, value]) => {
+  const next = { ...params };
+  if (authState.token && !Object.prototype.hasOwnProperty.call(next, 'token')) {
+    next.token = authState.token;
+  }
+  Object.entries(next).forEach(([key, value]) => {
     if (value === undefined || value === null || value === '') return;
     url.searchParams.set(key, value);
   });
@@ -2257,7 +2253,7 @@ async function openTerminal(ns, name, container) {
   output.addEventListener('blur', () => terminal.setFocus(false));
   capture.addEventListener('focus', () => terminal.setFocus(true));
   capture.addEventListener('blur', () => terminal.setFocus(false));
-  socket = new WebSocket(apiWebsocketURL(`/pods/${ns}/${name}/exec${qs}`, { role: state.role, user: authUser() }));
+  socket = new WebSocket(apiWebsocketURL(`/pods/${ns}/${name}/exec${qs}`));
   const handleResize = () => {
     const size = computeTerminalSize(output);
     terminal.setSize(size);
@@ -5862,7 +5858,7 @@ function openUserCreateForm() {
 
   document.getElementById('user-cancel').addEventListener('click', closeModal);
   const form = document.getElementById('user-create-form');
-  form.addEventListener('submit', (e) => {
+  form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const name = document.getElementById('user-name').value.trim();
     const pass = document.getElementById('user-pass').value.trim();
@@ -5871,21 +5867,18 @@ function openUserCreateForm() {
       openModal(t('保存失败'), t('用户名和密码必填'));
       return;
     }
-    const data = loadUsers();
-    if (data.users[name]) {
-      openModal(t('保存失败'), t('用户名已存在'));
-      return;
+    try {
+      await requestJSON('/users', { method: 'POST', body: JSON.stringify({ name, password: pass, role }) });
+      closeModal();
+      openModal(t('保存成功'), name);
+      renderUsers();
+    } catch (err) {
+      openModal(t('保存失败'), err.message || t('保存失败'));
     }
-    data.users[name] = { password: pass, role };
-    saveUsers(data);
-    openModal(t('保存成功'), name);
-    renderUsers();
   });
 }
 
-function openUserEditForm(name) {
-  const data = loadUsers();
-  const record = data.users[name];
+function openUserEditForm(name, record) {
   if (!record) {
     openModal(t('获取失败'), t('用户不存在'));
     return;
@@ -5896,8 +5889,8 @@ function openUserEditForm(name) {
         <div class="form-row">
           <label>${t('权限')}</label>
           <select id="user-edit-role">
-            <option value="readonly" ${record.role === 'readonly' ? 'selected' : ''}>${t('只读')}</option>
-            <option value="admin" ${record.role === 'admin' ? 'selected' : ''}>${t('管理员')}</option>
+            <option value="readonly" ${record?.role === 'readonly' ? 'selected' : ''}>${t('只读')}</option>
+            <option value="admin" ${record?.role === 'admin' ? 'selected' : ''}>${t('管理员')}</option>
           </select>
         </div>
         <div class="form-row">
@@ -5914,35 +5907,35 @@ function openUserEditForm(name) {
 
   document.getElementById('user-edit-cancel').addEventListener('click', closeModal);
   const form = document.getElementById('user-edit-form');
-  form.addEventListener('submit', (e) => {
+  form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const role = document.getElementById('user-edit-role').value || 'readonly';
     const pass = document.getElementById('user-edit-pass').value.trim();
-    record.role = role;
-    if (pass) {
-      record.password = pass;
+    try {
+      const payload = { role };
+      if (pass) payload.password = pass;
+      await requestJSON(`/users/${name}`, { method: 'PUT', body: JSON.stringify(payload) });
+      if (authState.user === name) {
+        authState.role = role;
+        state.role = role;
+        persistAuthState();
+      }
+      closeModal();
+      openModal(t('保存成功'), name);
+      renderUsers();
+    } catch (err) {
+      openModal(t('保存失败'), err.message || t('保存失败'));
     }
-    data.users[name] = record;
-    saveUsers(data);
-    if (authState.user === name) {
-      authState.role = role;
-      state.role = role;
-      persistAuthState();
-    }
-    openModal(t('保存成功'), name);
-    renderUsers();
   });
 }
 
 function openChangePasswordModal() {
-  const data = loadUsers();
-  const record = data.users[authState.user];
-  if (!record) {
-    openModal(t('修改密码'), t('当前账号不存在，请重新登录'));
+  if (!authState.user) {
+    openModal(t('修改密码'), t('未登录'));
     return;
   }
-  const requireCurrent = !!record.password;
-  const hint = requireCurrent ? '' : `<div class="form-hint">${t('当前账号未设置密码，可直接设置新密码。')}</div>`;
+  const requireCurrent = state.role !== 'admin';
+  const hint = requireCurrent ? '' : `<div class="form-hint">${t('管理员可直接重置密码。')}</div>`;
   const body = `
     ${hint}
     <form id="change-pass-form">
@@ -5980,16 +5973,12 @@ function openChangePasswordModal() {
     errorEl.classList.add('hidden');
   };
   cancel.addEventListener('click', closeModal);
-  form.addEventListener('submit', (e) => {
+  form.addEventListener('submit', async (e) => {
     e.preventDefault();
     clearError();
     const current = requireCurrent ? document.getElementById('change-pass-current').value.trim() : '';
     const nextPass = document.getElementById('change-pass-new').value.trim();
     const confirmPass = document.getElementById('change-pass-confirm').value.trim();
-    if (requireCurrent && current !== record.password) {
-      showError(t('当前密码不正确'));
-      return;
-    }
     if (!nextPass) {
       showError(t('新密码不能为空'));
       return;
@@ -5998,11 +5987,16 @@ function openChangePasswordModal() {
       showError(t('两次输入的密码不一致'));
       return;
     }
-    record.password = nextPass;
-    data.users[authState.user] = record;
-    saveUsers(data);
-    closeModal();
-    openModal(t('修改成功'), t('密码已更新'));
+    try {
+      await requestJSON(`/users/${authState.user}/password`, {
+        method: 'PUT',
+        body: JSON.stringify({ current_password: current, new_password: nextPass })
+      });
+      closeModal();
+      openModal(t('修改成功'), t('密码已更新'));
+    } catch (err) {
+      showError(err.message || t('修改失败'));
+    }
   });
 }
 
@@ -9298,20 +9292,27 @@ function openMonitoringChannelModal(channel = null) {
   });
 }
 
-function renderUsers() {
+async function renderUsers() {
   if (state.role !== 'admin') {
     renderSection(t('用户管理'), `<div class="card">${t('仅管理员可查看与管理用户。')}</div>`);
     return;
   }
-  const data = loadUsers();
-  const users = Object.entries(data.users || {});
-  const rows = users.map(([name, record]) => [
+  renderSection(t('用户管理'), `<div class="card">${t('加载中...')}</div>`);
+  let users = [];
+  try {
+    const data = await requestJSON('/users');
+    users = data.items || [];
+  } catch (err) {
+    renderSection(t('用户管理'), `<div class="card">${t('加载失败')}: ${err.message}</div>`);
+    return;
+  }
+  const rows = users.map(record => [
     iconCell('👤', 'User'),
-    name,
+    record.name,
     badge(record.role === 'admin' ? 'Admin' : 'Readonly'),
     buildActionMenu([
-      { label: t('编辑权限'), action: 'user-edit', attrs: { name } },
-      { label: t('删除'), action: 'user-delete', attrs: { name } }
+      { label: t('编辑权限'), action: 'user-edit', attrs: { name: record.name } },
+      { label: t('删除'), action: 'user-delete', attrs: { name: record.name } }
     ])
   ]);
   const toolbar = `
@@ -9324,20 +9325,26 @@ function renderUsers() {
 
   document.getElementById('user-add').addEventListener('click', openUserCreateForm);
   content.querySelectorAll('button[data-action="user-edit"]').forEach(btn => {
-    btn.addEventListener('click', () => openUserEditForm(btn.dataset.name));
+    btn.addEventListener('click', () => {
+      const name = btn.dataset.name;
+      const record = users.find(item => item.name === name);
+      openUserEditForm(name, record);
+    });
   });
   content.querySelectorAll('button[data-action="user-delete"]').forEach(btn => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
       const name = btn.dataset.name;
       if (name === 'admin') {
         openModal(t('无法删除'), t('admin 用户不可删除'));
         return;
       }
       if (!confirm(`${t('确认删除用户')} ${name} ?`)) return;
-      const store = loadUsers();
-      delete store.users[name];
-      saveUsers(store);
-      renderUsers();
+      try {
+        await requestJSON(`/users/${name}`, { method: 'DELETE' });
+        renderUsers();
+      } catch (err) {
+        openModal(t('删除失败'), err.message || t('删除失败'));
+      }
     });
   });
 }
@@ -9377,7 +9384,7 @@ async function loadAppVersion() {
   }
 }
 
-window.addEventListener('DOMContentLoaded', () => {
+window.addEventListener('DOMContentLoaded', async () => {
   initLocale();
   const langSelect = document.getElementById('lang-select');
   if (langSelect) {
@@ -9389,17 +9396,16 @@ window.addEventListener('DOMContentLoaded', () => {
   if (!ensureAuthenticated()) {
     return;
   }
+  await verifySession();
+  if (!authState.token) {
+    return;
+  }
   loadAppVersion();
   state.role = authState.role || state.role;
   const roleSelect = document.getElementById('role-select');
   if (roleSelect) {
     roleSelect.value = state.role;
     roleSelect.disabled = true;
-    roleSelect.addEventListener('change', (e) => {
-      state.role = e.target.value || 'readonly';
-      authState.role = state.role;
-      persistAuthState();
-    });
   }
   const userLabel = document.getElementById('user-label');
   if (userLabel) {
@@ -9412,7 +9418,12 @@ window.addEventListener('DOMContentLoaded', () => {
   }
   const logoutBtn = document.getElementById('logout-btn');
   if (logoutBtn) {
-    logoutBtn.addEventListener('click', () => {
+    logoutBtn.addEventListener('click', async () => {
+      try {
+        await requestJSON('/auth/logout', { method: 'POST' });
+      } catch (err) {
+        // ignore logout failures
+      }
       clearAuthState();
       window.location.href = '/login.html';
     });

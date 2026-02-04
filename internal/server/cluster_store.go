@@ -1,23 +1,27 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
+
+	"kubevis/internal/store"
 )
 
 type clusterStore struct {
 	path string
 	mu   sync.Mutex
+	db   *store.Store
 }
 
-func newClusterStore(path string) *clusterStore {
+func newClusterStore(path string, db *store.Store) *clusterStore {
 	if path == "" {
 		path = "./clusters.json"
 	}
-	return &clusterStore{path: path}
+	return &clusterStore{path: path, db: db}
 }
 
 func (s *clusterStore) List() ([]ClusterEntry, error) {
@@ -81,6 +85,16 @@ func (s *clusterStore) Delete(name string) error {
 }
 
 func (s *clusterStore) loadLocked() ([]ClusterEntry, error) {
+	if s.db != nil {
+		items := []ClusterEntry{}
+		if err := s.db.LoadConfig(context.Background(), "clusters", &items); err != nil {
+			return nil, err
+		}
+		if items == nil {
+			items = []ClusterEntry{}
+		}
+		return items, nil
+	}
 	data, err := os.ReadFile(s.path)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -99,6 +113,9 @@ func (s *clusterStore) loadLocked() ([]ClusterEntry, error) {
 }
 
 func (s *clusterStore) saveLocked(items []ClusterEntry) error {
+	if s.db != nil {
+		return s.db.SaveConfig(context.Background(), "clusters", items)
+	}
 	dir := filepath.Dir(s.path)
 	if dir != "." {
 		if err := os.MkdirAll(dir, 0o755); err != nil {

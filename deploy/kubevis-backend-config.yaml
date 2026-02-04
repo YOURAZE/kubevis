@@ -1,0 +1,39 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kubevis-backend-config
+  namespace: kubevis
+data:
+  KUBEVIS_DB_HOST: "pg-postgresql-ha-pgpool.kubevis.svc.cluster.local"
+  KUBEVIS_DB_PORT: "5432"
+  KUBEVIS_DB_NAME: "kubevis"
+  KUBEVIS_DB_PASSWORD: "jason123"
+  KUBEVIS_DB_USER: "postgres"
+  KUBEVIS_DB_SSLMODE: "disable"
+  KUBEVIS_REDIS_ADDR: "redis-master.kubevis.svc.cluster.local:6379"
+  KUBEVIS_REDIS_PASSWORD: "Tuyun@123"
+  KUBEVIS_REDIS_DB: "0"
+  KUBEVIS_SESSION_TTL: "12h"
+  KUBEVIS_S3_ENDPOINT: "minio.kubevis.svc.cluster.local:9000"
+  KUBEVIS_S3_ACCESS_KEY: "dify"
+  KUBEVIS_S3_SECRET_KEY: "difyminio"
+  KUBEVIS_S3_BUCKET: "dify1"
+  KUBEVIS_S3_REGION: ""
+  KUBEVIS_S3_USE_SSL: "false"
+  KUBEVIS_S3_PREFIX: "charts"
+  KUBEVIS_INIT_ADMIN_USER: "admin"
+  KUBEVIS_INIT_ADMIN_ROLE: "admin"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: kubevis-backend-secret
+  namespace: kubevis
+type: Opaque
+stringData:
+  KUBEVIS_DB_USER: "postgres"
+  KUBEVIS_DB_PASSWORD: "jason123"
+  KUBEVIS_REDIS_PASSWORD: "Tuyun@123"
+  KUBEVIS_S3_ACCESS_KEY: "dify"
+  KUBEVIS_S3_SECRET_KEY: "difyminio"
+  KUBEVIS_INIT_ADMIN_PASSWORD: "jason@123"

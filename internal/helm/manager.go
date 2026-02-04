@@ -240,15 +240,23 @@ func (m *Manager) ListReleases(namespace string) ([]ReleaseSummary, error) {
 	}
 	out := make([]ReleaseSummary, 0, len(rels))
 	for _, rel := range rels {
-		out = append(out, ReleaseSummary{
-			Name:         rel.Name,
-			Namespace:    rel.Namespace,
-			Revision:     rel.Version,
-			Status:       rel.Info.Status.String(),
-			Chart:        rel.Chart.Metadata.Name,
-			ChartVersion: rel.Chart.Metadata.Version,
-			Updated:      rel.Info.LastDeployed.String(),
-		})
+		if rel == nil {
+			continue
+		}
+		summary := ReleaseSummary{
+			Name:      rel.Name,
+			Namespace: rel.Namespace,
+			Revision:  rel.Version,
+		}
+		if rel.Info != nil {
+			summary.Status = rel.Info.Status.String()
+			summary.Updated = rel.Info.LastDeployed.String()
+		}
+		if rel.Chart != nil && rel.Chart.Metadata != nil {
+			summary.Chart = rel.Chart.Metadata.Name
+			summary.ChartVersion = rel.Chart.Metadata.Version
+		}
+		out = append(out, summary)
 	}
 	return out, nil
 }

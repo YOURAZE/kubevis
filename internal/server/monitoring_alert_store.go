@@ -1,12 +1,15 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
 	"time"
+
+	"kubevis/internal/store"
 )
 
 type AlertState struct {
@@ -37,13 +40,14 @@ type AlertAction struct {
 type alertStore struct {
 	path string
 	mu   sync.Mutex
+	db   *store.Store
 }
 
-func newAlertStore(path string) *alertStore {
+func newAlertStore(path string, db *store.Store) *alertStore {
 	if path == "" {
 		path = "./monitoring-alerts.json"
 	}
-	return &alertStore{path: path}
+	return &alertStore{path: path, db: db}
 }
 
 func (s *alertStore) GetAll() (map[string]AlertState, error) {
@@ -113,6 +117,16 @@ func (s *alertStore) Upsert(state AlertState) error {
 }
 
 func (s *alertStore) loadLocked() (map[string]AlertState, error) {
+	if s.db != nil {
+		items := map[string]AlertState{}
+		if err := s.db.LoadConfig(context.Background(), "monitoring_alert_states", &items); err != nil {
+			return nil, err
+		}
+		if items == nil {
+			items = map[string]AlertState{}
+		}
+		return items, nil
+	}
 	data, err := os.ReadFile(s.path)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -131,6 +145,9 @@ func (s *alertStore) loadLocked() (map[string]AlertState, error) {
 }
 
 func (s *alertStore) saveLocked(items map[string]AlertState) error {
+	if s.db != nil {
+		return s.db.SaveConfig(context.Background(), "monitoring_alert_states", items)
+	}
 	dir := filepath.Dir(s.path)
 	if dir != "." {
 		if err := os.MkdirAll(dir, 0o755); err != nil {

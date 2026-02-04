@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -10,6 +11,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"kubevis/internal/store"
 )
 
 type AlertChannel struct {
@@ -36,13 +39,14 @@ type AlertChannelPublic struct {
 type alertChannelStore struct {
 	path string
 	mu   sync.Mutex
+	db   *store.Store
 }
 
-func newAlertChannelStore(path string) *alertChannelStore {
+func newAlertChannelStore(path string, db *store.Store) *alertChannelStore {
 	if path == "" {
 		path = "./monitoring-channels.json"
 	}
-	return &alertChannelStore{path: path}
+	return &alertChannelStore{path: path, db: db}
 }
 
 func (s *alertChannelStore) List() ([]AlertChannel, error) {
@@ -143,6 +147,16 @@ func (s *alertChannelStore) Delete(id string) error {
 }
 
 func (s *alertChannelStore) loadLocked() ([]AlertChannel, error) {
+	if s.db != nil {
+		items := []AlertChannel{}
+		if err := s.db.LoadConfig(context.Background(), "monitoring_channels", &items); err != nil {
+			return nil, err
+		}
+		if items == nil {
+			items = []AlertChannel{}
+		}
+		return items, nil
+	}
 	data, err := os.ReadFile(s.path)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -161,6 +175,9 @@ func (s *alertChannelStore) loadLocked() ([]AlertChannel, error) {
 }
 
 func (s *alertChannelStore) saveLocked(items []AlertChannel) error {
+	if s.db != nil {
+		return s.db.SaveConfig(context.Background(), "monitoring_channels", items)
+	}
 	dir := filepath.Dir(s.path)
 	if dir != "." {
 		if err := os.MkdirAll(dir, 0o755); err != nil {

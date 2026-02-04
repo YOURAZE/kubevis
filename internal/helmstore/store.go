@@ -14,7 +14,6 @@ import (
 	"strings"
 
 	"helm.sh/helm/v3/pkg/chart/loader"
-	"sigs.k8s.io/yaml"
 )
 
 const (
@@ -335,12 +334,7 @@ func updateChartVersion(chartPath, version string) error {
 	if err != nil {
 		return err
 	}
-	var data map[string]interface{}
-	if err := yaml.Unmarshal(payload, &data); err != nil {
-		return err
-	}
-	data["version"] = version
-	updated, err := yaml.Marshal(data)
+	updated, err := updateChartVersionContent(payload, version)
 	if err != nil {
 		return err
 	}

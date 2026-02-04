@@ -9,9 +9,11 @@
 </head>
 <body>
   <div class="login-page">
+    <div class="login-bg" aria-hidden="true"></div>
     <header class="login-header">
       <div class="brand">
         <span class="logo">KubeVis</span>
+        <span class="brand-tag" id="login-brand-tag">云原生可视化平台</span>
       </div>
       <div class="login-meta">
         <div class="env" id="login-env">环境：Prod · 版本 v1.0.0</div>
@@ -26,38 +28,53 @@
     </header>
 
     <main class="login-main">
-      <section class="login-hero">
-        <h1 id="login-hero-title">KubeVis 集群可视化控制台</h1>
-        <p id="login-hero-desc">统一管理集群、工作负载、服务与 Helm 应用。</p>
-        <ul>
-          <li id="login-hero-item-1">实时资源监控与告警视图</li>
-          <li id="login-hero-item-2">统一 Helm Chart 管理与回滚</li>
-          <li id="login-hero-item-3">多命名空间与多集群切换</li>
-        </ul>
-      </section>
       <section class="login-card">
         <h2 id="login-title">系统登录</h2>
         <p class="subtitle" id="login-subtitle">请输入账号与密码进入控制台</p>
         <div class="login-hint" id="login-hint">账号锁定策略：连续 5 次失败将锁定 15 分钟。</div>
         <form id="login-form">
           <div class="form-row">
-            <label id="login-label-user">账号</label>
-            <input id="login-user" type="text" value="admin" placeholder="请输入账号" required />
+            <label id="login-label-user">账号/邮箱</label>
+            <div class="input-group">
+              <span class="input-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+                  <path d="M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4Zm0 2c-3.31 0-6 1.79-6 4v2h12v-2c0-2.21-2.69-4-6-4Z"/>
+                </svg>
+              </span>
+              <input id="login-user" type="text" value="admin" placeholder="请输入账号/邮箱" autocomplete="username" required aria-invalid="false" />
+            </div>
+            <div class="form-error hidden" id="login-user-error"></div>
           </div>
           <div class="form-row">
             <label id="login-label-pass">密码</label>
-            <input id="login-pass" type="password" placeholder="请输入密码" required />
+            <div class="input-group">
+              <span class="input-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+                  <path d="M17 9h-1V7a4 4 0 0 0-8 0v2H7a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2Zm-7-2a2 2 0 0 1 4 0v2h-4Z"/>
+                </svg>
+              </span>
+              <input id="login-pass" type="password" placeholder="请输入密码" autocomplete="new-password" required aria-invalid="false" />
+              <button type="button" class="input-action" id="login-pass-toggle" aria-label="显示密码"></button>
+            </div>
+            <div class="password-strength" id="login-pass-strength">
+              <div class="strength-bar"><span class="strength-fill"></span></div>
+              <span class="strength-text" id="login-pass-strength-text">弱</span>
+            </div>
+            <div class="form-error hidden" id="login-pass-error"></div>
           </div>
           <div class="form-row">
             <label id="login-label-role">角色</label>
-            <select id="login-role" disabled>
-              <option value="readonly">只读</option>
-              <option value="admin">管理员</option>
-            </select>
-          </div>
-          <div class="form-row hidden" id="login-confirm-row">
-            <label id="login-label-confirm">确认密码</label>
-            <input id="login-confirm" type="password" placeholder="请再次输入密码" />
+            <div class="input-group">
+              <span class="input-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+                  <path d="M12 2 4 5v6c0 5.55 3.84 10.74 8 11 4.16-.26 8-5.45 8-11V5Zm0 18c-2.67-.4-6-4.06-6-9V6.3l6-2.25 6 2.25V11c0 4.94-3.33 8.6-6 9Z"/>
+                </svg>
+              </span>
+              <select id="login-role" disabled>
+                <option value="readonly">只读</option>
+                <option value="admin">管理员</option>
+              </select>
+            </div>
           </div>
           <div class="login-row">
             <label class="checkbox">
@@ -67,8 +84,35 @@
             <a class="link" id="login-forgot" href="javascript:void(0)">忘记密码</a>
           </div>
           <div id="login-error" class="login-error hidden"></div>
-          <button class="button primary" id="login-submit" type="submit">登录</button>
+          <button class="button primary login-submit" id="login-submit" type="submit" disabled>
+            <span class="btn-text" id="login-submit-text">登录</span>
+            <span class="btn-spinner" aria-hidden="true"></span>
+          </button>
+          <div class="login-divider"><span id="login-divider-text">或使用以下方式登录</span></div>
+          <div class="login-social">
+            <button type="button" class="social-btn wechat" aria-label="微信登录">
+              <span class="social-icon">W</span>
+              <span id="login-wechat-text">微信</span>
+            </button>
+            <button type="button" class="social-btn qq" aria-label="QQ 登录">
+              <span class="social-icon">Q</span>
+              <span id="login-qq-text">QQ</span>
+            </button>
+            <button type="button" class="social-btn github" aria-label="GitHub 登录">
+              <span class="social-icon">GH</span>
+              <span id="login-github-text">GitHub</span>
+            </button>
+          </div>
         </form>
+      </section>
+      <section class="login-hero">
+        <h1 id="login-hero-title">KubeVis 集群可视化控制台</h1>
+        <p id="login-hero-desc">统一管理集群、工作负载、服务与 Helm 应用。</p>
+        <ul>
+          <li id="login-hero-item-1">实时资源监控与告警视图</li>
+          <li id="login-hero-item-2">统一 Helm Chart 管理与回滚</li>
+          <li id="login-hero-item-3">多命名空间与多集群切换</li>
+        </ul>
       </section>
     </main>
 

@@ -66,10 +66,11 @@ modalClose.addEventListener('click', closeModal);
 function request(path, options = {}) {
   const auth = getAuthState();
   const headers = Object.assign({
-    'Content-Type': 'application/json',
-    'X-User': auth ? auth.user : 'demo',
-    'X-Role': auth ? auth.role : 'readonly'
+    'Content-Type': 'application/json'
   }, options.headers || {});
+  if (auth && auth.token && !Object.prototype.hasOwnProperty.call(headers, 'Authorization')) {
+    headers.Authorization = `Bearer ${auth.token}`;
+  }
   if (options.body instanceof FormData) {
     delete headers['Content-Type'];
   }

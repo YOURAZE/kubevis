@@ -103,7 +103,7 @@ spec:
       serviceAccountName: kubevis
       containers:
         - name: kubevis-backend
-          image: registry.cn-hangzhou.aliyuncs.com/jason-base-image/kubevis-backend:202602011500
+          image: registry.cn-hangzhou.aliyuncs.com/jason-base-image/kubevis-backend:202602012209
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080
@@ -116,6 +116,11 @@ spec:
               value: ""
             - name: KUBEVIS_AUDIT_LOG
               value: "/var/log/kubevis/audit.jsonl"
+          envFrom:
+            - configMapRef:
+                name: kubevis-backend-config
+            - secretRef:
+                name: kubevis-backend-secret
           volumeMounts:
             - name: kubevis-logs
               mountPath: /var/log/kubevis
@@ -155,7 +160,7 @@ spec:
     spec:
       containers:
         - name: kubevis-frontend
-          image: registry.cn-hangzhou.aliyuncs.com/jason-base-image/kubevis-frontend:202602012032
+          image: registry.cn-hangzhou.aliyuncs.com/jason-base-image/kubevis-frontend:202602012209
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 80

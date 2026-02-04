@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -9,6 +10,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"kubevis/internal/store"
 )
 
 type MonitoringAuth struct {
@@ -54,13 +57,14 @@ type MonitoringSourcePublic struct {
 type monitoringStore struct {
 	path string
 	mu   sync.Mutex
+	db   *store.Store
 }
 
-func newMonitoringStore(path string) *monitoringStore {
+func newMonitoringStore(path string, db *store.Store) *monitoringStore {
 	if path == "" {
 		path = "./monitoring-sources.json"
 	}
-	return &monitoringStore{path: path}
+	return &monitoringStore{path: path, db: db}
 }
 
 func (s *monitoringStore) List() ([]MonitoringSource, error) {
@@ -196,6 +200,16 @@ func (s *monitoringStore) Delete(id string) error {
 }
 
 func (s *monitoringStore) loadLocked() ([]MonitoringSource, error) {
+	if s.db != nil {
+		items := []MonitoringSource{}
+		if err := s.db.LoadConfig(context.Background(), "monitoring_sources", &items); err != nil {
+			return nil, err
+		}
+		if items == nil {
+			items = []MonitoringSource{}
+		}
+		return items, nil
+	}
 	data, err := os.ReadFile(s.path)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -214,6 +228,9 @@ func (s *monitoringStore) loadLocked() ([]MonitoringSource, error) {
 }
 
 func (s *monitoringStore) saveLocked(items []MonitoringSource) error {
+	if s.db != nil {
+		return s.db.SaveConfig(context.Background(), "monitoring_sources", items)
+	}
 	dir := filepath.Dir(s.path)
 	if dir != "." {
 		if err := os.MkdirAll(dir, 0o755); err != nil {

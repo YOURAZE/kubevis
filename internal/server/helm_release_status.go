@@ -15,25 +15,41 @@ func (s *Server) enrichReleaseStatus(ctx context.Context, rel *helm.ReleaseSumma
 	if rel == nil {
 		return
 	}
+	kube := s.kube()
+	if kube == nil {
+		return
+	}
 	namespace := rel.Namespace
 	if namespace == "" {
 		namespace = "default"
 	}
 
 	selector := fmt.Sprintf("app.kubernetes.io/instance=%s", rel.Name)
-	deployments, _ := s.kube().AppsV1().Deployments(namespace).List(ctx, v1.ListOptions{LabelSelector: selector})
-	statefulsets, _ := s.kube().AppsV1().StatefulSets(namespace).List(ctx, v1.ListOptions{LabelSelector: selector})
-	daemonsets, _ := s.kube().AppsV1().DaemonSets(namespace).List(ctx, v1.ListOptions{LabelSelector: selector})
-	pods, _ := s.kube().CoreV1().Pods(namespace).List(ctx, v1.ListOptions{LabelSelector: selector})
+	deployments := []appsv1.Deployment{}
+	if list, err := kube.AppsV1().Deployments(namespace).List(ctx, v1.ListOptions{LabelSelector: selector}); err == nil && list != nil {
+		deployments = list.Items
+	}
+	statefulsets := []appsv1.StatefulSet{}
+	if list, err := kube.AppsV1().StatefulSets(namespace).List(ctx, v1.ListOptions{LabelSelector: selector}); err == nil && list != nil {
+		statefulsets = list.Items
+	}
+	daemonsets := []appsv1.DaemonSet{}
+	if list, err := kube.AppsV1().DaemonSets(namespace).List(ctx, v1.ListOptions{LabelSelector: selector}); err == nil && list != nil {
+		daemonsets = list.Items
+	}
+	pods := []corev1.Pod{}
+	if list, err := kube.CoreV1().Pods(namespace).List(ctx, v1.ListOptions{LabelSelector: selector}); err == nil && list != nil {
+		pods = list.Items
+	}
 
-	desired, ready := aggregateReplicas(deployments.Items, statefulsets.Items, daemonsets.Items)
-	if desired == 0 && len(pods.Items) > 0 {
-		desired = int32(len(pods.Items))
-		ready = countReadyPods(pods.Items)
+	desired, ready := aggregateReplicas(deployments, statefulsets, daemonsets)
+	if desired == 0 && len(pods) > 0 {
+		desired = int32(len(pods))
+		ready = countReadyPods(pods)
 	}
 
 	rel.Replicas = fmt.Sprintf("%d/%d", ready, desired)
-	status, reason := summarizePodStatus(pods.Items, desired, ready)
+	status, reason := summarizePodStatus(pods, desired, ready)
 	rel.HealthStatus = status
 	rel.HealthReason = reason
 

@@ -18,6 +18,7 @@ import (
 	"kubevis/internal/auth"
 	"kubevis/internal/helm"
 	"kubevis/internal/helmstore"
+	"kubevis/internal/store"
 )
 
 type Options struct {
@@ -28,7 +29,8 @@ type Options struct {
 	RestConfig               *rest.Config
 	Audit                    *audit.Logger
 	Helm                     *helm.Manager
-	HelmStore                *helmstore.Store
+	HelmStore                helmstore.Backend
+	Store                    *store.Store
 	ClustersFile             string
 	HelmRepoFile             string
 	HelmCache                string
@@ -44,7 +46,7 @@ type Server struct {
 	addr                     string
 	staticDir                string
 	audit                    *audit.Logger
-	helmStore                *helmstore.Store
+	helmStore                helmstore.Backend
 	clusterStore             *clusterStore
 	monitoringStore          *monitoringStore
 	alertStore               *alertStore
@@ -57,6 +59,7 @@ type Server struct {
 	helmRepoFile             string
 	helmCache                string
 	helmChartsDir            string
+	store                    *store.Store
 }
 
 func New(opts Options) *Server {
@@ -75,17 +78,18 @@ func New(opts Options) *Server {
 		staticDir:                opts.StaticDir,
 		audit:                    opts.Audit,
 		helmStore:                opts.HelmStore,
-		clusterStore:             newClusterStore(opts.ClustersFile),
-		monitoringStore:          newMonitoringStore(opts.MonitoringSourcesFile),
-		alertStore:               newAlertStore(opts.MonitoringAlertsFile),
-		channelStore:             newAlertChannelStore(opts.MonitoringChannelsFile),
-		ruleStore:                newAlertRuleStore(opts.MonitoringRulesFile),
+		clusterStore:             newClusterStore(opts.ClustersFile, opts.Store),
+		monitoringStore:          newMonitoringStore(opts.MonitoringSourcesFile, opts.Store),
+		alertStore:               newAlertStore(opts.MonitoringAlertsFile, opts.Store),
+		channelStore:             newAlertChannelStore(opts.MonitoringChannelsFile, opts.Store),
+		ruleStore:                newAlertRuleStore(opts.MonitoringRulesFile, opts.Store),
 		monitoringRulesNamespace: normalizeMonitoringRulesNamespace(opts.MonitoringRulesNamespace),
 		clusters:                 clusters,
 		currentCluster:           "default",
 		helmRepoFile:             opts.HelmRepoFile,
 		helmCache:                opts.HelmCache,
 		helmChartsDir:            opts.HelmChartsDir,
+		store:                    opts.Store,
 	}
 }
 
@@ -99,6 +103,16 @@ func (s *Server) Routes() http.Handler {
 
 	r.Get("/api/health", s.handleHealth)
 	r.Route("/api", func(r chi.Router) {
+		r.Post("/auth/login", s.handleAuthLogin)
+		r.Post("/auth/logout", s.handleAuthLogout)
+		r.Get("/auth/me", s.handleAuthMe)
+
+		r.Get("/users", s.handleUsers)
+		r.Post("/users", s.handleUserCreate)
+		r.Put("/users/{name}", s.handleUserUpdate)
+		r.Delete("/users/{name}", s.handleUserDelete)
+		r.Put("/users/{name}/password", s.handleUserPassword)
+
 		r.Get("/dashboard", s.handleDashboard)
 		r.Get("/events", s.handleEvents)
 		r.Get("/namespaces", s.handleNamespaces)

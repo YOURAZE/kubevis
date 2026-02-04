@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -10,6 +11,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"kubevis/internal/store"
 )
 
 type AlertRule struct {
@@ -31,13 +34,14 @@ type AlertRule struct {
 type alertRuleStore struct {
 	path string
 	mu   sync.Mutex
+	db   *store.Store
 }
 
-func newAlertRuleStore(path string) *alertRuleStore {
+func newAlertRuleStore(path string, db *store.Store) *alertRuleStore {
 	if path == "" {
 		path = "./monitoring-rules.json"
 	}
-	return &alertRuleStore{path: path}
+	return &alertRuleStore{path: path, db: db}
 }
 
 func (s *alertRuleStore) List() ([]AlertRule, error) {
@@ -184,6 +188,16 @@ func (s *alertRuleStore) Delete(id string) error {
 }
 
 func (s *alertRuleStore) loadLocked() ([]AlertRule, error) {
+	if s.db != nil {
+		items := []AlertRule{}
+		if err := s.db.LoadConfig(context.Background(), "monitoring_rules", &items); err != nil {
+			return nil, err
+		}
+		if items == nil {
+			items = []AlertRule{}
+		}
+		return items, nil
+	}
 	data, err := os.ReadFile(s.path)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -202,6 +216,9 @@ func (s *alertRuleStore) loadLocked() ([]AlertRule, error) {
 }
 
 func (s *alertRuleStore) saveLocked(items []AlertRule) error {
+	if s.db != nil {
+		return s.db.SaveConfig(context.Background(), "monitoring_rules", items)
+	}
 	dir := filepath.Dir(s.path)
 	if dir != "." {
 		if err := os.MkdirAll(dir, 0o755); err != nil {

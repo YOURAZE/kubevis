@@ -69,6 +69,9 @@ func (s *Server) handleHelmChartUpload(w http.ResponseWriter, r *http.Request) {
 		httpx.RespondError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	if s.store != nil {
+		_ = s.store.UpsertChartVersion(r.Context(), name, version)
+	}
 
 	s.writeAudit(r, "helm_chart_upload", "helm/chart", map[string]interface{}{"name": name, "version": version})
 	httpx.RespondJSON(w, http.StatusCreated, map[string]string{"name": name, "version": version})
@@ -165,6 +168,9 @@ func (s *Server) handleHelmLocalSave(w http.ResponseWriter, r *http.Request) {
 		httpx.RespondError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	if s.store != nil {
+		_ = s.store.UpsertChartVersion(r.Context(), name, newVersion)
+	}
 
 	s.writeAudit(r, "helm_chart_version", "helm/chart", map[string]interface{}{"name": name, "from": version, "to": newVersion})
 	httpx.RespondJSON(w, http.StatusOK, map[string]string{"version": newVersion})
@@ -184,6 +190,12 @@ func (s *Server) handleHelmLocalDelete(w http.ResponseWriter, r *http.Request) {
 		httpx.RespondError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	if s.store != nil {
+		_ = s.store.DeleteChartVersion(r.Context(), name, version)
+		if !helmChartExists(s.helmStore, name) {
+			_ = s.store.DeleteChart(r.Context(), name)
+		}
+	}
 	s.writeAudit(r, "helm_chart_delete", "helm/chart", map[string]interface{}{"name": name, "version": version})
 	httpx.RespondJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }
@@ -200,6 +212,9 @@ func (s *Server) handleHelmLocalChartDelete(w http.ResponseWriter, r *http.Reque
 	if err := s.helmStore.DeleteChart(name); err != nil {
 		httpx.RespondError(w, http.StatusInternalServerError, err.Error())
 		return
+	}
+	if s.store != nil {
+		_ = s.store.DeleteChart(r.Context(), name)
 	}
 	s.writeAudit(r, "helm_chart_delete_all", "helm/chart", map[string]interface{}{"name": name})
 	httpx.RespondJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
@@ -246,4 +261,20 @@ func (s *Server) handleHelmLocalInstall(w http.ResponseWriter, r *http.Request) 
 		"version": req.Version,
 	})
 	httpx.RespondJSON(w, http.StatusOK, map[string]string{"status": "installed"})
+}
+
+func helmChartExists(store helmstore.Backend, name string) bool {
+	if store == nil || name == "" {
+		return false
+	}
+	items, err := store.ListCharts()
+	if err != nil {
+		return true
+	}
+	for _, item := range items {
+		if item.Name == name && len(item.Versions) > 0 {
+			return true
+		}
+	}
+	return false
 }

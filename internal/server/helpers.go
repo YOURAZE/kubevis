@@ -32,7 +32,12 @@ func (s *Server) writeAudit(r *http.Request, action, resource string, detail map
 		IP:        r.RemoteAddr,
 		Detail:    detail,
 	}
-	_ = s.audit.Write(entry)
+	if s.store != nil {
+		_ = s.store.InsertAudit(r.Context(), entry)
+	}
+	if s.audit != nil {
+		_ = s.audit.Write(entry)
+	}
 }
 
 func paramOrDefault(r *http.Request, key, fallback string) string {
